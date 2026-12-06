@@ -11,8 +11,8 @@ if they like, and their groups see it right away.
   Every group page has an Add member area: add friends straight in, or share the invite code.
 - **Goals, recaps and history** let groups set a weekly target and a friendly stake, share
   a recap, and look back through past check-ins.
-- **Offline Bible** includes all 66 books of the public-domain World English Bible, with
-  verse sharing and notes and highlights saved on your device.
+- **Offline Bible** includes four public-domain editions in English, Spanish and French,
+  with verse sharing and notes and highlights saved on your device.
 - **People**: add friends by friend code, whether or not you share a group.
 - **Activity**: recent check-ins from your groups and friends.
 - **Daily reminder** at a time you pick, skipped on days you've already checked in.
@@ -45,8 +45,14 @@ CI runs all of these, bundles the iOS app, and compiles the native app and widge
 on public default-branch pushes and on pull requests that change the app. The workflows use
 standard GitHub-hosted Linux and macOS runners. Public pull requests also get dependency review.
 
-The [World English Bible](https://ebible.org/find/details.php?id=engwebp) text is from eBible.org
-and is in the public domain. The source archive is `engwebp_vpl.zip`. To regenerate the bundled
-asset from the downloaded archive, run `python3 application/scripts/import-webp.py engwebp_vpl.zip`.
+The public-domain Bible text comes from eBible.org. To regenerate an edition after downloading
+its verse-per-line archive, run `python3 application/scripts/import-scripture.py EDITION ARCHIVE.zip`.
+
+| Edition | Archive and source |
+| --- | --- |
+| `webp` | [World English Bible](https://ebible.org/find/details.php?id=engwebp), `engwebp_vpl.zip` |
+| `asv` | [American Standard Version](https://ebible.org/find/details.php?id=eng-asv), `eng-asv_vpl.zip` |
+| `rv1909` | [Reina-Valera 1909](https://ebible.org/bible/details.php?id=spaRV1909), `spaRV1909_vpl.zip` |
+| `lsg` | [Louis Segond 1910](https://ebible.org/find/details.php?id=fraLSG), `fraLSG_vpl.zip` |
 
 Lamplight's original code is available under the [MIT license](LICENSE).

@@ -1,4 +1,4 @@
-"""Convert eBible.org's engwebp_vpl.zip into the offline reader's JSON asset."""
+"""Convert an eBible.org verse-per-line archive into an offline reader asset."""
 
 import json
 import re
@@ -7,9 +7,17 @@ from pathlib import Path
 from zipfile import ZipFile
 
 
-def convert(source: str) -> dict:
+EDITIONS = {
+    "webp": "engwebp",
+    "asv": "eng-asv",
+    "rv1909": "spaRV1909",
+    "lsg": "fraLSG",
+}
+
+
+def convert(source: str, edition: str) -> dict:
     with ZipFile(source) as archive:
-        lines = archive.read("engwebp_vpl.txt").decode("utf-8-sig").splitlines()
+        lines = archive.read(f"{EDITIONS[edition]}_vpl.txt").decode("utf-8-sig").splitlines()
     books = {}
     for line in filter(None, lines):
         match = re.fullmatch(r"([A-Z0-9]{3}) (\d+):(\d+) (.*)", line)
@@ -24,9 +32,10 @@ def convert(source: str) -> dict:
 
 
 if __name__ == "__main__":
-    destination = Path(__file__).resolve().parents[1] / "assets" / "scripture" / "webp.json"
+    edition, source = sys.argv[1:]
+    destination = Path(__file__).resolve().parents[1] / "assets" / "scripture" / f"{edition}.json"
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(
-        json.dumps(convert(sys.argv[1]), ensure_ascii=False, separators=(",", ":")) + "\n",
+        json.dumps(convert(source, edition), ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )

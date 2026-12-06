@@ -12,10 +12,20 @@ export const WEBP_BOOK_IDS = [
 ];
 
 type Verse = [number, string];
+type EditionText = Record<string, Record<number, Verse[]>>;
 
-export function readChapter(book: Book, chapter: number): Verse[] {
-  // Defer loading the bundled text until the reader opens.
-  const text = require('../assets/scripture/webp.json') as Record<string, Record<number, Verse[]>>;
+// Each loader defers parsing the bundled text until that edition is read.
+export const SCRIPTURE_EDITIONS = {
+  webp: { title: 'World English Bible', abbreviation: 'WEB', load: (): EditionText => require('../assets/scripture/webp.json') },
+  asv: { title: 'American Standard Version', abbreviation: 'ASV', load: (): EditionText => require('../assets/scripture/asv.json') },
+  rv1909: { title: 'Reina-Valera 1909', abbreviation: 'RV1909', load: (): EditionText => require('../assets/scripture/rv1909.json') },
+  lsg: { title: 'Louis Segond 1910', abbreviation: 'LSG', load: (): EditionText => require('../assets/scripture/lsg.json') },
+} as const;
+
+export type ScriptureEdition = keyof typeof SCRIPTURE_EDITIONS;
+
+export function readChapter(edition: ScriptureEdition, book: Book, chapter: number): Verse[] {
+  const text = SCRIPTURE_EDITIONS[edition].load();
   const index = BOOKS.findIndex((entry) => entry.name === book.name);
   return text[WEBP_BOOK_IDS[index]]?.[chapter] ?? [];
 }

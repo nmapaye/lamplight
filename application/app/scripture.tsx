@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { act, messageFor } from '../src/act.ts';
 import { BOOKS, nextPassage, type Book } from '../src/domain/passages.ts';
-import { readChapter } from '../src/scripture.ts';
+import { readChapter, SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/scripture.ts';
 import { useSession } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
 import { Button, Card, Field, Screen, T, styles, useTheme } from '../src/ui.tsx';
@@ -12,9 +12,10 @@ import { Button, Card, Field, Screen, T, styles, useTheme } from '../src/ui.tsx'
 type Mark = { highlight: boolean; note: string };
 type ChapterMarks = Record<string, Mark>;
 
-function VerseEditor({ reference, text, mark, save, close }: {
+function VerseEditor({ reference, text, abbreviation, mark, save, close }: {
   reference: string;
   text: string;
+  abbreviation: string;
   mark?: Mark;
   save: (value: Mark) => Promise<void>;
   close: () => void;
@@ -36,18 +37,20 @@ function VerseEditor({ reference, text, mark, save, close }: {
         <Field label="Note on this device" multiline maxLength={1000} value={note} onChangeText={setNote} />
         <Button label="Save highlight and note" busy={busy} onPress={() => { void act(() => save({ highlight, note: note.trim() }), setBusy); }} />
       </Card>
-      <Button label="Share verse" kind="secondary" onPress={() => { void act(() => Share.share({ message: `${reference} (WEB)\n${text}` })); }} />
+      <Button label="Share verse" kind="secondary" onPress={() => { void act(() => Share.share({ message: `${reference} (${abbreviation})\n${text}` })); }} />
       <Button label="Back to chapter" kind="quiet" onPress={close} />
     </Screen>
   );
 }
 
-function Chapter({ book, chapter, previous, next, choose }: {
+function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition }: {
   book: Book;
   chapter: number;
+  edition: ScriptureEdition;
   previous?: () => void;
   next?: () => void;
   choose: () => void;
+  chooseEdition: () => void;
 }) {
   const { palette } = useTheme();
   const { status } = useSession();
@@ -55,7 +58,8 @@ function Chapter({ book, chapter, previous, next, choose }: {
   const [markError, setMarkError] = useState<string>();
   const [selectedVerse, setSelectedVerse] = useState<[number, string]>();
   const name = `${book.name} ${chapter}`;
-  const storageKey = `lamplight:scripture:webp:${name}`;
+  const { title, abbreviation } = SCRIPTURE_EDITIONS[edition];
+  const storageKey = `lamplight:scripture:${edition}:${name}`;
 
   useEffect(() => {
     let active = true;
@@ -77,6 +81,7 @@ function Chapter({ book, chapter, previous, next, choose }: {
       <VerseEditor
         reference={`${name}:${number}`}
         text={text}
+        abbreviation={abbreviation}
         mark={marks[number]}
         save={async (mark) => {
           const updated = { ...marks };
@@ -93,13 +98,13 @@ function Chapter({ book, chapter, previous, next, choose }: {
 
   return (
     <FlatList
-      data={readChapter(book, chapter).filter(([, text]) => text)}
+      data={readChapter(edition, book, chapter).filter(([, text]) => text)}
       keyExtractor={([number]) => String(number)}
       contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl }}
       ListHeaderComponent={
         <View>
           <T variant="heading">{name}</T>
-          <T color="inkSoft">World English Bible</T>
+          <Button label={title} kind="quiet" onPress={chooseEdition} />
           {markError ? <T color="inkSoft">{markError}</T> : null}
           <Button label="Choose book and chapter" kind="secondary" onPress={choose} />
         </View>
@@ -113,7 +118,7 @@ function Chapter({ book, chapter, previous, next, choose }: {
             accessibilityHint={marks ? 'Opens note, highlight, and share options' : 'Opens the share sheet'}
             onPress={() => {
               if (marks) setSelectedVerse(item);
-              else void act(() => Share.share({ message: `${name}:${number} (WEB)\n${text}` }));
+              else void act(() => Share.share({ message: `${name}:${number} (${abbreviation})\n${text}` }));
             }}
             style={{ paddingVertical: space.sm, backgroundColor: mark?.highlight ? palette.cardAlt : undefined }}
           >
@@ -143,6 +148,8 @@ function Chapter({ book, chapter, previous, next, choose }: {
 
 export default function ScriptureScreen() {
   const [location, setLocation] = useState({ book: 'John', from: 1, to: 1 });
+  const [edition, setEdition] = useState<ScriptureEdition>('webp');
+  const [choosingEdition, setChoosingEdition] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [selectedBook, setSelectedBook] = useState<string>();
   const [search, setSearch] = useState('');
@@ -157,6 +164,23 @@ export default function ScriptureScreen() {
       const previous = BOOKS[bookIndex - 1];
       if (previous) setLocation({ book: previous.name, from: previous.chapters, to: previous.chapters });
     }
+  }
+
+  if (choosingEdition) {
+    return (
+      <Screen padTop={false}>
+        <T variant="heading">Bible translation</T>
+        {(Object.keys(SCRIPTURE_EDITIONS) as ScriptureEdition[]).map((key) => (
+          <Button
+            key={key}
+            label={SCRIPTURE_EDITIONS[key].title}
+            kind={key === edition ? 'primary' : 'secondary'}
+            onPress={() => { setEdition(key); setChoosingEdition(false); }}
+          />
+        ))}
+        <Button label="Back to chapter" kind="quiet" onPress={() => setChoosingEdition(false)} />
+      </Screen>
+    );
   }
 
   if (choosing) {
@@ -203,12 +227,14 @@ export default function ScriptureScreen() {
 
   return (
     <Chapter
-      key={`${book.name}:${chapter}`}
+      key={`${edition}:${book.name}:${chapter}`}
       book={book}
       chapter={chapter}
+      edition={edition}
       previous={bookIndex === 0 && chapter === 1 ? undefined : previousChapter}
       next={bookIndex === BOOKS.length - 1 && chapter === book.chapters ? undefined : () => setLocation(nextPassage(location))}
       choose={() => { setSearch(''); setSelectedBook(undefined); setChoosing(true); }}
+      chooseEdition={() => setChoosingEdition(true)}
     />
   );
 }
