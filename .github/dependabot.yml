@@ -1,0 +1,37 @@
+version: 2
+updates:
+  # Expo pins its native modules to the SDK, so only patch updates come in on their own.
+  # Move to a new Expo SDK on purpose, with `npx expo install --fix`.
+  - package-ecosystem: npm
+    directory: "/application"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Los_Angeles
+    open-pull-requests-limit: 5
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Los_Angeles
+    open-pull-requests-limit: 5
+    groups:
+      compatible-action-updates:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
