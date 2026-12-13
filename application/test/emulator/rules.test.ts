@@ -151,3 +151,128 @@ test('profiles: one code each, and only your own', async () => {
   await assertFails(updateDoc(doc(dbFor(env, owner), 'users', owner), { friendCode: 'ABCDEF' }));
   await assertFails(setDoc(doc(dbFor(env, outsider), 'friendCodes', 'QQQQQQ'), { uid: owner }));
 });
+
+test('multi-photo check-ins enforce 400000-char cap, 4-photo limit, legacy compatibility, and group membership', async () => {
+  const multiDay = '2026-12-07';
+  const legacyDay = '2026-12-08';
+  const ownerDb = dbFor(env, owner);
+  const memberDb = dbFor(env, member);
+  const outsiderDb = dbFor(env, outsider);
+  const chunk = 'a'.repeat(100_000);
+
+  // 4 synthetic photos totaling exactly 400,000 chars succeed on personal and group check-ins.
+  await assertSucceeds(
+    setDoc(doc(ownerDb, 'users', owner, 'checkins', multiDay), {
+      uid: owner,
+      day: multiDay,
+      passage: null,
+      note: 'Four photos',
+      photo: chunk,
+      extraPhotos: [chunk, chunk, chunk],
+      createdAt: serverTimestamp(),
+    }),
+  );
+  const groupCheckInRef = doc(ownerDb, 'groups', group.id, 'checkins', `${owner}_${multiDay}`);
+  await assertSucceeds(
+    setDoc(groupCheckInRef, {
+      uid: owner,
+      day: multiDay,
+      passage: null,
+      note: 'Four photos',
+      photo: chunk,
+      extraPhotos: [chunk, chunk, chunk],
+      createdAt: serverTimestamp(),
+      groupId: group.id,
+      reactions: {},
+      commentCount: 0,
+    }),
+  );
+
+  // Legacy single-photo writes omitting extraPhotos still succeed on create and update.
+  const legacyRef = doc(ownerDb, 'users', owner, 'checkins', legacyDay);
+  await assertSucceeds(
+    setDoc(legacyRef, {
+      uid: owner,
+      day: legacyDay,
+      passage: null,
+      note: 'Legacy',
+      photo: 'aGVsbG8=',
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(updateDoc(legacyRef, { note: 'Legacy updated' }));
+
+  // Over 4 photos (photo + 4 extraPhotos) fails.
+  const overCountDay = '2026-12-09';
+  await assertFails(
+    setDoc(doc(ownerDb, 'users', owner, 'checkins', overCountDay), {
+      uid: owner,
+      day: overCountDay,
+      passage: null,
+      note: null,
+      photo: 'a',
+      extraPhotos: ['b', 'c', 'd', 'e'],
+      createdAt: serverTimestamp(),
+    }),
+  );
+
+  // Combined length of 400,001 chars fails on both personal and group check-ins.
+  await assertFails(
+    setDoc(doc(ownerDb, 'users', owner, 'checkins', overCountDay), {
+      uid: owner,
+      day: overCountDay,
+      passage: null,
+      note: null,
+      photo: chunk + 'x',
+      extraPhotos: [chunk, chunk, chunk],
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    setDoc(doc(ownerDb, 'groups', group.id, 'checkins', `${owner}_${overCountDay}`), {
+      uid: owner,
+      day: overCountDay,
+      passage: null,
+      note: null,
+      photo: chunk + 'x',
+      extraPhotos: [chunk, chunk, chunk],
+      createdAt: serverTimestamp(),
+      groupId: group.id,
+      reactions: {},
+      commentCount: 0,
+    }),
+  );
+
+  // Invalid extraPhotos shapes fail (non-list, empty string, non-string, or primary null with extraPhotos).
+  await assertFails(updateDoc(legacyRef, { extraPhotos: 'not-a-list' }));
+  await assertFails(updateDoc(legacyRef, { extraPhotos: [''] }));
+  await assertFails(updateDoc(legacyRef, { extraPhotos: [123] }));
+  await assertFails(updateDoc(legacyRef, { photo: null, extraPhotos: ['b'] }));
+
+  // Strictly group-member-only: outsiders cannot read/write, and other members cannot edit photo/extraPhotos.
+  await assertFails(getDoc(doc(outsiderDb, 'groups', group.id, 'checkins', `${owner}_${multiDay}`)));
+  await assertFails(
+    setDoc(doc(outsiderDb, 'groups', group.id, 'checkins', `${outsider}_${multiDay}`), {
+      uid: outsider,
+      day: multiDay,
+      passage: null,
+      note: 'Intruder',
+      photo: 'aGVsbG8=',
+      extraPhotos: [],
+      createdAt: serverTimestamp(),
+      groupId: group.id,
+      reactions: {},
+      commentCount: 0,
+    }),
+  );
+  await assertFails(
+    updateDoc(doc(memberDb, 'groups', group.id, 'checkins', `${owner}_${multiDay}`), {
+      photo: 'aGVsbG8=',
+      extraPhotos: [],
+    }),
+  );
+
+  // Owner can edit down to 1 photo or 0 photos.
+  await assertSucceeds(updateDoc(groupCheckInRef, { photo: 'aGVsbG8=', extraPhotos: [] }));
+  await assertSucceeds(updateDoc(groupCheckInRef, { photo: null, extraPhotos: [] }));
+});

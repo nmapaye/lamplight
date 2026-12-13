@@ -9,7 +9,7 @@ import { isDayKey, parseDayKey } from '../src/domain/dates.ts';
 import { formatPassage } from '../src/domain/passages.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
-import { Button, Card, Photo, T } from '../src/ui.tsx';
+import { Button, Card, PhotoGrid, T } from '../src/ui.tsx';
 
 function HistoryList({ groupId }: { groupId?: string }) {
   const { db, me, today, nameOf, loadProfiles } = useReady();
@@ -76,8 +76,8 @@ function HistoryList({ groupId }: { groupId?: string }) {
           ) : (
             <Card>
               {item.passage ? <T variant="heading">{formatPassage(item.passage)}</T> : null}
-              {item.note ? <T>{item.note}</T> : null}
-              {item.photo ? <Photo base64={item.photo} /> : null}
+              {item.photos.length > 0 ? <View style={{ marginTop: item.passage ? space.sm : 0 }}><PhotoGrid photos={item.photos} /></View> : null}
+              {item.note ? <T style={{ marginTop: item.passage || item.photos.length > 0 ? space.sm : 0 }}>{item.note}</T> : null}
             </Card>
           )}
         </View>

@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, Switch, View } from 'react-native';
+import { Alert, Image, Pressable, Switch, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
 import { checkIn, undoCheckIn } from '../src/backend/checkins.ts';
 import { LIMITS } from '../src/backend/types.ts';
 import { BOOKS, findBook, formatPassage, makePassage, nextPassage, type Passage } from '../src/domain/passages.ts';
-import { pickPhoto } from '../src/photo.ts';
+import { summarizePhotoPick } from '../src/domain/photos.ts';
+import { pickCheckInPhotos, type DraftPhoto } from '../src/photo.ts';
 import { useReady } from '../src/session.tsx';
 import { radius, space } from '../src/theme.ts';
-import { Button, Card, Field, Icon, Photo, Screen, SectionTitle, T, styles, useTheme } from '../src/ui.tsx';
+import { Button, Card, Field, Icon, Screen, SectionTitle, T, styles, useTheme } from '../src/ui.tsx';
 
 function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
   const { palette } = useTheme();
@@ -52,7 +53,10 @@ export default function CheckInScreen() {
   const [from, setFrom] = useState(start.from);
   const [to, setTo] = useState(start.to);
   const [note, setNote] = useState(todayCheckIn?.note ?? '');
-  const [photo, setPhoto] = useState<string | null>(todayCheckIn?.photo ?? null);
+  const [photos, setPhotos] = useState<DraftPhoto[]>(() =>
+    (todayCheckIn?.photos ?? []).map((base64, i) => ({ id: `saved-${i}`, base64 })),
+  );
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
   const [share, setShare] = useState<string[]>(groups.map((g) => g.id));
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -74,23 +78,37 @@ export default function CheckInScreen() {
 
   const save = () =>
     act(async () => {
-      await checkIn(db, me, { day: today, passage, note: note.trim() || null, photo }, share);
+      await checkIn(db, me, { day: today, passage, note: note.trim() || null, photos: photos.map((p) => p.base64) }, share);
       router.back();
     }, (b) => setBusy(b ? 'save' : null));
 
-  const addPhoto = (source: 'camera' | 'library') =>
+  const addPhotos = (source: 'camera' | 'library') =>
     act(async () => {
-      try {
-        const p = await pickPhoto(source);
-        if (p) setPhoto(p);
-      } catch (e) {
-        if (e instanceof Error && e.message === 'camera-permission') {
-          Alert.alert('Camera access', 'Turn on camera access for Lamplight in the Settings app to take a photo here.');
-          return;
-        }
-        throw e;
+      setPhotoNotice(null);
+      const result = await pickCheckInPhotos(source, photos);
+      if (result.status === 'denied') {
+        Alert.alert(
+          result.source === 'camera' ? 'Camera access' : 'Photo library access',
+          result.source === 'camera'
+            ? 'Turn on camera access for Lamplight in Settings to take photos here.'
+            : 'Turn on photo access for Lamplight in Settings to add photos here.',
+        );
+        return;
+      }
+      if (result.status === 'limit-reached') {
+        setPhotoNotice(`Up to ${LIMITS.maxPhotos} photos per check-in.`);
+        return;
+      }
+      if (result.status === 'ok') {
+        setPhotos(result.photos);
+        setPhotoNotice(summarizePhotoPick(result));
       }
     }, (b) => setBusy(b ? 'photo' : null));
+
+  const removePhoto = (id: string) => {
+    setPhotos((prev) => prev.filter((item) => item.id !== id));
+    setPhotoNotice(null);
+  };
 
   const undo = () =>
     confirm('Take back today’s check-in?', 'It comes off your groups and your streak goes back to yesterday’s count.', 'Take back', () =>
@@ -157,18 +175,58 @@ export default function CheckInScreen() {
         style={{ minHeight: 110, textAlignVertical: 'top' }}
       />
 
-      <SectionTitle>Photo (optional)</SectionTitle>
-      {photo ? (
-        <View>
-          <Photo base64={photo} />
-          <Button label="Remove photo" kind="quiet" onPress={() => setPhoto(null)} />
+      <SectionTitle>{`Photos · ${photos.length} of ${LIMITS.maxPhotos}`}</SectionTitle>
+      {photos.length > 0 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.sm }}>
+          {photos.map((item, index) => (
+            <View
+              key={item.id}
+              style={{
+                width: photos.length === 1 ? '100%' : '48%',
+                flexGrow: photos.length === 1 ? 0 : 1,
+                borderRadius: radius.md,
+                overflow: 'hidden',
+                backgroundColor: palette.cardAlt,
+              }}
+            >
+              <Image
+                accessibilityLabel={`Selected photo ${index + 1} of ${photos.length}`}
+                source={{ uri: `data:image/jpeg;base64,${item.base64}` }}
+                style={{ width: '100%', height: photos.length === 1 ? 180 : 116 }}
+                resizeMode="cover"
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove photo ${index + 1} of ${photos.length}`}
+                hitSlop={8}
+                onPress={() => removePhoto(item.id)}
+                style={{
+                  position: 'absolute',
+                  top: space.xs,
+                  right: space.xs,
+                  width: 30,
+                  height: 30,
+                  borderRadius: 15,
+                  backgroundColor: palette.night,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Icon name="xmark" size={14} color="onNight" />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {photos.length < LIMITS.maxPhotos ? (
+        <View style={[styles.row, { gap: space.sm }]}>
+          <Button label="Camera" icon="camera" kind="secondary" busy={busy === 'photo'} onPress={() => addPhotos('camera')} style={{ flex: 1 }} />
+          <Button label="Library" icon="photo" kind="secondary" busy={busy === 'photo'} onPress={() => addPhotos('library')} style={{ flex: 1 }} />
         </View>
       ) : (
-        <View style={[styles.row, { gap: space.sm }]}>
-          <Button label="Camera" icon="camera" kind="secondary" busy={busy === 'photo'} onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
-          <Button label="Library" icon="photo" kind="secondary" busy={busy === 'photo'} onPress={() => addPhoto('library')} style={{ flex: 1 }} />
-        </View>
+        <T variant="caption" color="inkSoft">{`Limit of ${LIMITS.maxPhotos} photos reached.`}</T>
       )}
+      {photoNotice ? <T variant="caption" color="lampText" style={{ marginTop: space.xs }}>{photoNotice}</T> : null}
 
       {groups.length > 0 ? (
         <>

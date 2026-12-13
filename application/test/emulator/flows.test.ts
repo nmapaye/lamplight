@@ -27,10 +27,13 @@ import {
 import {
   addComment,
   checkIn,
+  checkInHistory,
+  getMyCheckIn,
   react,
   recentFriendCheckIns,
   recentGroupCheckIns,
   shareCheckInWithGroup,
+  toCheckIn,
   undoCheckIn,
   watchGroupCheckIns,
 } from '../../src/backend/checkins.ts';
@@ -230,4 +233,61 @@ test('an owner who leaves hands the group on; deleting an account clears its dat
   assert.equal((await getMyGroups(dbFor(env, other), other)).length, 0);
   const codeDoc = await getDoc(doc(dbFor(env, owner), 'friendCodes', code));
   assert.ok(!codeDoc.exists());
+});
+
+test('multi-photo check-ins round-trip through personal, friend, group, history, and legacy reads', async () => {
+  const [a, b] = people; // friends from earlier test
+  const day = addDays(today, 6);
+  const group = await createGroup(dbFor(env, a), a, 'Photos', seeded(31));
+  const synthetic = ['cGhvdG8x', 'cGhvdG8y', 'cGhvdG8z'];
+
+  await checkIn(
+    dbFor(env, a),
+    a,
+    { day, passage: { book: 'Psalms', from: 150, to: 150 }, note: 'Praise', photos: synthetic },
+    [group.id],
+  );
+
+  const mine = await getMyCheckIn(dbFor(env, a), a, day);
+  assert.deepEqual(mine?.photos, synthetic);
+  assert.equal(mine?.photo, synthetic[0]);
+
+  const friendSeen = await recentFriendCheckIns(dbFor(env, b), a, 5);
+  assert.deepEqual(friendSeen[0].photos, synthetic);
+  assert.equal(friendSeen[0].photo, synthetic[0]);
+
+  const groupSeen = await recentGroupCheckIns(dbFor(env, a), group.id, 10);
+  assert.deepEqual(groupSeen[0].photos, synthetic);
+
+  const watched = await once<{ photos: string[] }[]>((cb) => watchGroupCheckIns(dbFor(env, a), group.id, day, cb));
+  assert.deepEqual(watched[0].photos, synthetic);
+
+  const history = await checkInHistory(dbFor(env, a), a, group.id, null);
+  assert.deepEqual(history.items[0].photos, synthetic);
+
+  // Update to 4 photos, then down to 1 photo, then to 0 photos.
+  const four = ['cDE=', 'cDI=', 'cDM=', 'cDQ='];
+  await checkIn(dbFor(env, a), a, { day, passage: null, note: 'Four', photos: four }, [group.id]);
+  assert.deepEqual((await getMyCheckIn(dbFor(env, a), a, day))?.photos, four);
+  assert.deepEqual((await recentGroupCheckIns(dbFor(env, a), group.id, 10))[0].photos, four);
+
+  // Share into a newly joined group preserves all photos.
+  const secondGroup = await createGroup(dbFor(env, b), b, 'Second', seeded(32));
+  await joinGroupByCode(dbFor(env, a), a, secondGroup.inviteCode);
+  assert.equal(await shareCheckInWithGroup(dbFor(env, a), a, day, secondGroup.id), true);
+  assert.deepEqual((await recentGroupCheckIns(dbFor(env, b), secondGroup.id, 10))[0].photos, four);
+
+  await checkIn(dbFor(env, a), a, { day, passage: null, note: 'One', photos: ['b25l'] }, [group.id]);
+  assert.deepEqual((await getMyCheckIn(dbFor(env, a), a, day))?.photos, ['b25l']);
+  assert.deepEqual((await recentGroupCheckIns(dbFor(env, a), group.id, 10))[0].photos, ['b25l']);
+
+  await checkIn(dbFor(env, a), a, { day, passage: null, note: 'None', photos: [] }, [group.id]);
+  assert.deepEqual((await getMyCheckIn(dbFor(env, a), a, day))?.photos, []);
+  assert.equal((await getMyCheckIn(dbFor(env, a), a, day))?.photo, null);
+  assert.deepEqual((await recentGroupCheckIns(dbFor(env, a), group.id, 10))[0].photos, []);
+
+  // Legacy single-photo document without extraPhotos normalizes cleanly.
+  const legacy = toCheckIn('legacy', { uid: a, day, passage: null, note: null, photo: 'aGVsbG8=' });
+  assert.equal(legacy.photo, 'aGVsbG8=');
+  assert.deepEqual(legacy.photos, ['aGVsbG8=']);
 });

@@ -6,7 +6,7 @@ import { formatPassage } from '../../src/domain/passages.ts';
 import { liveStreak } from '../../src/domain/streaks.ts';
 import { useReady } from '../../src/session.tsx';
 import { radius, space } from '../../src/theme.ts';
-import { Button, Card, Empty, Icon, Photo, Screen, SectionTitle, T, styles, useTheme } from '../../src/ui.tsx';
+import { Button, Card, Empty, Icon, PhotoGrid, Screen, SectionTitle, T, styles, useTheme } from '../../src/ui.tsx';
 
 function dateLine() {
   return new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
@@ -46,8 +46,8 @@ export default function Today() {
             <StreakBadge count={streak} label="for you" />
           </View>
           {todayCheckIn.passage ? <T variant="heading" style={{ marginTop: space.md }}>{formatPassage(todayCheckIn.passage)}</T> : null}
+          {todayCheckIn.photos.length > 0 ? <View style={{ marginTop: space.sm }}><PhotoGrid photos={todayCheckIn.photos} compact /></View> : null}
           {todayCheckIn.note ? <T color="inkSoft" style={{ marginTop: space.sm }} numberOfLines={3}>{todayCheckIn.note}</T> : null}
-          {todayCheckIn.photo ? <View style={{ marginTop: space.md }}><Photo base64={todayCheckIn.photo} height={160} /></View> : null}
           <T variant="caption" color="lampText" style={{ marginTop: space.md }}>Tap to edit</T>
         </Card>
       ) : (

@@ -47,8 +47,19 @@ decide who can read and write.
 
 The Spark plan allows 50,000 document reads and 20,000 writes a day and 1 GiB of storage.
 A check-in costs a few writes per group it is shared with, and opening a group reads at most
-two weeks of its check-ins (12 people x 14 days). Photos are stored as small JPEGs
-(under 300 KB) inside the check-in, because Firebase Storage needs the paid Blaze plan.
+two weeks of its check-ins (12 people x 14 days). Up to four photos are stored as small JPEGs
+(under 400,000 base64 chars combined) inside the check-in, because Firebase Storage needs the paid Blaze plan.
+
+### Multi-photo rollout and mixed-version compatibility
+
+- Zero- and single-photo writes omit `extraPhotos` unless clearing previously stored extras, so new
+  clients remain compatible with the `main` Firestore rules prior to a rules rollout.
+- Saving 2–4 photos (`extraPhotos`) requires deploying the updated Firestore rules first.
+- Under the updated rules, older clients can still read primary photos, react, comment, undo
+  check-ins, and perform non-photo partial edits on multi-photo check-ins. Older full-document
+  personal `set` overwrites and ambiguous primary-photo patches on multi-photo check-ins are
+  rejected so `extraPhotos` cannot be silently dropped or orphaned; modern removal clears
+  `extraPhotos` to `[]`.
 
 ## Data layout
 

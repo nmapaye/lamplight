@@ -1,6 +1,7 @@
 // The 66 books with their chapter counts, for naming what was read at check-in.
 
 export type Book = { name: string; chapters: number; testament: 'OT' | 'NT' };
+export type Testament = Book['testament'];
 
 const RAW: [string, number][] = [
   ['Genesis', 50], ['Exodus', 40], ['Leviticus', 27], ['Numbers', 36], ['Deuteronomy', 34],
@@ -53,4 +54,57 @@ export function nextPassage(p: Passage): Passage {
   if (p.to < book.chapters) return { book: book.name, from: p.to + 1, to: p.to + 1 };
   const next = BOOKS[(index + 1) % BOOKS.length];
   return { book: next.name, from: 1, to: 1 };
+}
+
+/** Splits a search string into a book query and optional trailing chapter number (e.g. "Psalm 150"). */
+export function parseBookSearch(raw: string): { text: string; chapter: number | null } {
+  const collapsed = raw.trim().replace(/\s+/g, ' ');
+  if (!collapsed) return { text: '', chapter: null };
+  const match = collapsed.match(/^(.*\S)\s+(\d{1,3})$/);
+  if (!match) return { text: collapsed, chapter: null };
+  const [, head, digits] = match;
+  if (/^[123]$/.test(head)) return { text: collapsed, chapter: null };
+  return { text: head, chapter: Number(digits) };
+}
+
+/** Filters books by search text across both testaments, or returns books for the selected testament when empty. */
+export function filterBooks(query: string, testament?: Testament): Book[] {
+  const { text } = parseBookSearch(query);
+  if (!text) return testament ? BOOKS.filter((b) => b.testament === testament) : [...BOOKS];
+  const lower = text.toLowerCase();
+  const compact = lower.replace(/\s+/g, '');
+  const prefix: Book[] = [];
+  const contains: Book[] = [];
+  for (const book of BOOKS) {
+    const bLower = book.name.toLowerCase();
+    const bCompact = bLower.replace(/\s+/g, '');
+    if (bLower.startsWith(lower) || bCompact.startsWith(compact)) {
+      prefix.push(book);
+    } else if (bLower.includes(lower) || bCompact.includes(compact)) {
+      contains.push(book);
+    }
+  }
+  return [...prefix, ...contains];
+}
+
+/** Resolves a book + chapter quick-jump target from queries like "Psalm 150" when the chapter is in range. */
+export function quickJumpTarget(query: string): { book: Book; chapter: number } | null {
+  const { text, chapter } = parseBookSearch(query);
+  if (!text || chapter === null || chapter < 1) return null;
+  const [book] = filterBooks(text);
+  if (!book || chapter > book.chapters) return null;
+  return { book, chapter };
+}
+
+/** Ordered chapter numbers 1..N for a book (1..150 for Psalms). */
+export function chapterNumbers(book: Book): number[] {
+  return Array.from({ length: book.chapters }, (_, i) => i + 1);
+}
+
+/** Responsive chapter grid column count bounded to 3..6 for Dynamic Type scaling. */
+export function chapterGridColumns(contentWidth: number, fontScale: number): number {
+  const scale = Math.max(1, Math.min(fontScale, 2.5));
+  const minCellWidth = Math.max(48, Math.ceil(44 * scale));
+  const gap = 8;
+  return Math.max(3, Math.min(6, Math.floor((contentWidth + gap) / (minCellWidth + gap))));
 }

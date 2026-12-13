@@ -11,7 +11,7 @@ import { formatPassage } from './domain/passages.ts';
 import { liveStreak } from './domain/streaks.ts';
 import { act } from './act.ts';
 import { radius, space } from './theme.ts';
-import { Avatar, Card, Icon, Photo, Pill, T, styles, useTheme } from './ui.tsx';
+import { Avatar, Card, Icon, PhotoGrid, Pill, T, styles, useTheme } from './ui.tsx';
 
 export function StreakBadge({ count, label }: { count: number; label?: string }) {
   return (
@@ -165,8 +165,8 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, showComme
           </View>
           {checkIn.passage ? <Pill label={formatPassage(checkIn.passage)} tone="soft" /> : null}
         </View>
-        {checkIn.note ? <T style={{ marginTop: space.md }}>{checkIn.note}</T> : null}
-        {checkIn.photo ? <View style={{ marginTop: space.md }}><Photo base64={checkIn.photo} /></View> : null}
+        {checkIn.photos.length > 0 ? <View style={{ marginTop: space.sm }}><PhotoGrid photos={checkIn.photos} /></View> : null}
+        {checkIn.note ? <T style={{ marginTop: space.sm }}>{checkIn.note}</T> : null}
       </Pressable>
       <View style={{ marginTop: space.md }}>
         <ReactionBar db={db} checkIn={checkIn} groupId={groupId} me={me} />

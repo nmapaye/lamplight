@@ -13,7 +13,7 @@ import { formatPassage } from '../../src/domain/passages.ts';
 import { liveStreak } from '../../src/domain/streaks.ts';
 import { useReady } from '../../src/session.tsx';
 import { space } from '../../src/theme.ts';
-import { Avatar, Button, Card, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
+import { Avatar, Button, Card, PhotoGrid, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
 
 export default function Person() {
   const { uid } = useLocalSearchParams<{ uid: string }>();
@@ -113,9 +113,12 @@ export default function Person() {
               <T color="inkSoft">Their check-ins show here.</T>
             ) : (
               recent.map((c) => (
-                <View key={c.id} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.xs }]}>
-                  <T color="inkSoft">{relativeDay(c.day, today)}</T>
-                  <T variant="bodyStrong">{c.passage ? formatPassage(c.passage) : 'Checked in'}</T>
+                <View key={c.id} style={{ paddingVertical: space.xs, gap: space.xs }}>
+                  <View style={[styles.row, { justifyContent: 'space-between' }]}>
+                    <T color="inkSoft">{relativeDay(c.day, today)}</T>
+                    <T variant="bodyStrong">{c.passage ? formatPassage(c.passage) : 'Checked in'}</T>
+                  </View>
+                  {c.photos.length > 0 ? <PhotoGrid photos={c.photos} compact /> : null}
                 </View>
               ))
             )}

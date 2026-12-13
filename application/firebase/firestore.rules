@@ -34,12 +34,49 @@ service cloud.firestore {
     function groupDoc(gid) { return get(/databases/$(database)/documents/groups/$(gid)).data; }
     function isMember(gid) { return signedIn() && me() in groupDoc(gid).memberIds; }
 
+    function validPhotoString(v) {
+      return v is string && v.size() > 0 && v.size() <= 400000;
+    }
+
+    function photoChars(v) {
+      return v is string ? v.size() : 0;
+    }
+
+    function validExtraPhotos(d) {
+      let hasExtra = 'extraPhotos' in d && d.extraPhotos != null;
+      let list = hasExtra && d.extraPhotos is list ? d.extraPhotos : [];
+      return (!hasExtra || d.extraPhotos is list)
+        && list.size() <= 3
+        && (list.size() < 1 || validPhotoString(list[0]))
+        && (list.size() < 2 || validPhotoString(list[1]))
+        && (list.size() < 3 || validPhotoString(list[2]))
+        && (list.size() == 0 || validPhotoString(d.photo))
+        && (photoChars(d.photo)
+            + (list.size() > 0 ? list[0].size() : 0)
+            + (list.size() > 1 ? list[1].size() : 0)
+            + (list.size() > 2 ? list[2].size() : 0)) <= 400000;
+    }
+
+    function hasNonEmptyExtraPhotos(d) {
+      return 'extraPhotos' in d && d.extraPhotos is list && d.extraPhotos.size() > 0;
+    }
+
+    function preservesOrUpdatesExtraPhotos() {
+      return !hasNonEmptyExtraPhotos(resource.data)
+        || (
+          'extraPhotos' in request.resource.data
+          && request.resource.data.extraPhotos is list
+          && (request.resource.data.photo == resource.data.photo || 'extraPhotos' in changed())
+        );
+    }
+
     function validCheckInFields(d) {
       return isDay(d.day)
         && (d.passage == null || (d.passage is map && d.passage.keys().hasOnly(['book', 'from', 'to'])
             && shortText(d.passage.book, 40) && d.passage.from is int && d.passage.to is int))
         && (d.note == null || shortText(d.note, 1000))
-        && (d.photo == null || (d.photo is string && d.photo.size() <= 400000));
+        && (d.photo == null || (d.photo is string && d.photo.size() <= 400000))
+        && validExtraPhotos(d);
     }
 
     // Profiles ---------------------------------------------------------------------------
@@ -60,9 +97,14 @@ service cloud.firestore {
 
       match /checkins/{day} {
         allow read: if signedIn() && (me() == uid || areFriends(me(), uid));
-        allow create, update: if signedIn() && me() == uid
-          && request.resource.data.keys().hasOnly(['uid', 'day', 'passage', 'note', 'photo', 'createdAt'])
+        allow create: if signedIn() && me() == uid
+          && request.resource.data.keys().hasOnly(['uid', 'day', 'passage', 'note', 'photo', 'extraPhotos', 'createdAt'])
           && request.resource.data.uid == uid && request.resource.data.day == day
+          && validCheckInFields(request.resource.data);
+        allow update: if signedIn() && me() == uid
+          && request.resource.data.keys().hasOnly(['uid', 'day', 'passage', 'note', 'photo', 'extraPhotos', 'createdAt'])
+          && request.resource.data.uid == uid && request.resource.data.day == day
+          && preservesOrUpdatesExtraPhotos()
           && validCheckInFields(request.resource.data);
         allow delete: if signedIn() && me() == uid;
       }
@@ -179,7 +221,7 @@ service cloud.firestore {
       match /checkins/{cid} {
         allow read: if isMember(gid);
         allow create: if isMember(gid)
-          && request.resource.data.keys().hasOnly(['uid', 'day', 'passage', 'note', 'photo', 'createdAt', 'groupId', 'reactions', 'commentCount'])
+          && request.resource.data.keys().hasOnly(['uid', 'day', 'passage', 'note', 'photo', 'extraPhotos', 'createdAt', 'groupId', 'reactions', 'commentCount'])
           && request.resource.data.uid == me()
           && cid == me() + '_' + request.resource.data.day
           && request.resource.data.groupId == gid
@@ -189,7 +231,8 @@ service cloud.firestore {
         allow update: if isMember(gid) && (
           // Edit your own check-in.
           (resource.data.uid == me()
-            && changed().hasOnly(['passage', 'note', 'photo'])
+            && changed().hasOnly(['passage', 'note', 'photo', 'extraPhotos'])
+            && preservesOrUpdatesExtraPhotos()
             && validCheckInFields(request.resource.data))
           // React: only your own key in the reactions map.
           || (changed().hasOnly(['reactions'])

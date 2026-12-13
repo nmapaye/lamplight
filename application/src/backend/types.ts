@@ -1,6 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
 import type { DayKey } from '../domain/dates.ts';
 import type { Passage } from '../domain/passages.ts';
+import { MAX_CHECKIN_PHOTOS, MAX_INLINE_PHOTO_CHARS } from '../domain/photos.ts';
 import type { Streak } from '../domain/streaks.ts';
 
 export type Profile = {
@@ -30,6 +31,8 @@ export type CheckIn = {
   note: string | null;
   /** A small JPEG as base64, or null. */
   photo: string | null;
+  /** Up to four small JPEGs as base64, normalized from photo + extraPhotos. */
+  photos: string[];
   createdAt: Timestamp | null;
   /** Present on group copies. */
   groupId?: string;
@@ -41,7 +44,8 @@ export type CheckInInput = {
   day: DayKey;
   passage: Passage | null;
   note: string | null;
-  photo: string | null;
+  photo?: string | null;
+  photos?: readonly string[];
 };
 
 export type Friendship = {
@@ -61,8 +65,9 @@ export const LIMITS = {
   note: 1000,
   comment: 500,
   message: 1000,
-  /** Base64 characters: a 600 px JPEG at medium quality is well under this. */
-  photo: 400_000,
+  /** Combined base64 characters across all inline check-in photos. */
+  photo: MAX_INLINE_PHOTO_CHARS,
+  maxPhotos: MAX_CHECKIN_PHOTOS,
 } as const;
 
 export const REACTIONS = ['🙏', '🔥', '❤️', '🙌', '💡'] as const;

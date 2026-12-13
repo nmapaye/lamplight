@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
   useColorScheme,
+  type ImageStyle,
   type ScrollViewProps,
   type StyleProp,
   type TextInputProps,
@@ -182,6 +183,59 @@ export function Photo({ base64, height = 220 }: { base64: string; height?: numbe
       style={{ width: '100%', height, borderRadius: radius.md }}
       resizeMode="cover"
     />
+  );
+}
+
+function PhotoTile({ base64, index, total, style }: { base64: string; index: number; total: number; style: StyleProp<ImageStyle> }) {
+  return (
+    <Image
+      accessibilityLabel={total === 1 ? 'Check-in photo' : `Check-in photo ${index + 1} of ${total}`}
+      source={{ uri: `data:image/jpeg;base64,${base64}` }}
+      style={[{ borderRadius: radius.md }, style]}
+      resizeMode="cover"
+    />
+  );
+}
+
+export function PhotoGrid({ photos, compact = false }: { photos: readonly string[]; compact?: boolean }) {
+  if (photos.length === 0) return null;
+  if (photos.length === 1) {
+    return <PhotoTile base64={photos[0]} index={0} total={1} style={{ width: '100%', height: compact ? 168 : 220 }} />;
+  }
+  if (photos.length === 2) {
+    const h = compact ? 136 : 176;
+    return (
+      <View style={[styles.row, { gap: 6 }]}>
+        {photos.map((p, i) => (
+          <PhotoTile key={i} base64={p} index={i} total={2} style={{ flex: 1, height: h }} />
+        ))}
+      </View>
+    );
+  }
+  if (photos.length === 3) {
+    const h = compact ? 168 : 204;
+    return (
+      <View style={{ flexDirection: 'row', gap: 6, height: h }}>
+        <PhotoTile base64={photos[0]} index={0} total={3} style={{ flex: 1.25, height: '100%' }} />
+        <View style={{ flex: 1, gap: 6 }}>
+          <PhotoTile base64={photos[1]} index={1} total={3} style={{ flex: 1, width: '100%' }} />
+          <PhotoTile base64={photos[2]} index={2} total={3} style={{ flex: 1, width: '100%' }} />
+        </View>
+      </View>
+    );
+  }
+  const shown = photos.slice(0, 4);
+  const h = compact ? 100 : 124;
+  return (
+    <View style={{ gap: 6 }}>
+      {[0, 2].map((start) => (
+        <View key={start} style={[styles.row, { gap: 6 }]}>
+          {shown.slice(start, start + 2).map((p, offset) => (
+            <PhotoTile key={start + offset} base64={p} index={start + offset} total={shown.length} style={{ flex: 1, height: h }} />
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 

@@ -23,18 +23,21 @@ import {
 } from 'firebase/firestore';
 import { addDays, type DayKey } from '../domain/dates.ts';
 import { dayStatus, groupCheckInId } from '../domain/groups.ts';
+import { hasStoredExtraPhotos, normalizeCheckInPhotos, splitCheckInPhotos, totalPhotoChars } from '../domain/photos.ts';
 import { extendStreak, streakFromDays, type Streak } from '../domain/streaks.ts';
 import { toGroup } from './groups.ts';
 import { AppError, LIMITS, type CheckIn, type CheckInInput, type Comment, type Group } from './types.ts';
 
 export function toCheckIn(id: string, data: Record<string, unknown>): CheckIn {
+  const photos = normalizeCheckInPhotos(data);
   return {
     id,
     uid: String(data.uid ?? ''),
     day: String(data.day ?? ''),
     passage: (data.passage as CheckIn['passage']) ?? null,
     note: typeof data.note === 'string' ? data.note : null,
-    photo: typeof data.photo === 'string' ? data.photo : null,
+    photo: photos[0] ?? null,
+    photos,
     createdAt: (data.createdAt as CheckIn['createdAt']) ?? null,
     groupId: typeof data.groupId === 'string' ? data.groupId : undefined,
     reactions: (data.reactions as Record<string, string>) ?? {},
@@ -42,11 +45,24 @@ export function toCheckIn(id: string, data: Record<string, unknown>): CheckIn {
   };
 }
 
-function cleanInput(input: CheckInInput): CheckInInput {
+function cleanInput(input: CheckInInput): {
+  day: DayKey;
+  passage: CheckInInput['passage'];
+  note: string | null;
+  photo: string | null;
+  extraPhotos: string[];
+} {
   const note = input.note?.trim() ? input.note.trim().slice(0, LIMITS.note) : null;
-  if (input.photo && input.photo.length > LIMITS.photo) throw new AppError('That photo is too large. Try another.');
-  if (!input.passage && !note && !input.photo) throw new AppError('Add a photo, a passage or a note to check in.');
-  return { day: input.day, passage: input.passage, note, photo: input.photo ?? null };
+  const rawPhotos = input.photos !== undefined ? [...input.photos] : input.photo ? [input.photo] : [];
+  if (rawPhotos.length > LIMITS.maxPhotos) throw new AppError(`You can add up to ${LIMITS.maxPhotos} photos.`);
+  if (rawPhotos.some((p) => typeof p !== 'string' || p.length === 0)) {
+    throw new AppError('One of the photos couldn’t be read. Try again.');
+  }
+  if (totalPhotoChars(rawPhotos) > LIMITS.photo) {
+    throw new AppError('Those photos are too large together. Remove one or try another.');
+  }
+  if (!input.passage && !note && rawPhotos.length === 0) throw new AppError('Add a photo, a passage or a note to check in.');
+  return { day: input.day, passage: input.passage, note, ...splitCheckInPhotos(rawPhotos) };
 }
 
 /**
@@ -56,7 +72,7 @@ function cleanInput(input: CheckInInput): CheckInInput {
  */
 export async function checkIn(db: Firestore, me: string, raw: CheckInInput, groupIds: readonly string[]): Promise<void> {
   const input = cleanInput(raw);
-  const payload = {
+  const basePayload = {
     uid: me,
     day: input.day,
     passage: input.passage,
@@ -64,15 +80,35 @@ export async function checkIn(db: Firestore, me: string, raw: CheckInInput, grou
     photo: input.photo,
     createdAt: serverTimestamp(),
   };
+  const personalRef = doc(db, 'users', me, 'checkins', input.day);
+  const existingPersonal = await getDoc(personalRef);
+  const personalHadExtras = existingPersonal.exists() && hasStoredExtraPhotos(existingPersonal.data());
+  const personalPayload =
+    input.extraPhotos.length > 0 || personalHadExtras
+      ? { ...basePayload, extraPhotos: input.extraPhotos }
+      : basePayload;
+
   const batch = writeBatch(db);
-  batch.set(doc(db, 'users', me, 'checkins', input.day), payload);
+  batch.set(personalRef, personalPayload);
   for (const gid of groupIds) {
     const ref = doc(db, 'groups', gid, 'checkins', groupCheckInId(me, input.day));
     const existing = await getDoc(ref);
     if (existing.exists()) {
-      batch.update(ref, { passage: input.passage, note: input.note, photo: input.photo });
+      const groupHadExtras = hasStoredExtraPhotos(existing.data());
+      if (input.extraPhotos.length > 0 || groupHadExtras) {
+        batch.update(ref, {
+          passage: input.passage,
+          note: input.note,
+          photo: input.photo,
+          extraPhotos: input.extraPhotos,
+        });
+      } else {
+        batch.update(ref, { passage: input.passage, note: input.note, photo: input.photo });
+      }
+    } else if (input.extraPhotos.length > 0) {
+      batch.set(ref, { ...basePayload, extraPhotos: input.extraPhotos, groupId: gid, reactions: {}, commentCount: 0 });
     } else {
-      batch.set(ref, { ...payload, groupId: gid, reactions: {}, commentCount: 0 });
+      batch.set(ref, { ...basePayload, groupId: gid, reactions: {}, commentCount: 0 });
     }
   }
   await batch.commit();
@@ -128,6 +164,7 @@ export async function shareCheckInWithGroup(db: Firestore, me: string, day: DayK
   const c = toCheckIn(mine.id, mine.data());
   const ref = doc(db, 'groups', groupId, 'checkins', groupCheckInId(me, day));
   if ((await getDoc(ref)).exists()) return false;
+  const extraPhotos = c.photos.slice(1);
   const batch = writeBatch(db);
   batch.set(ref, {
     uid: me,
@@ -135,6 +172,7 @@ export async function shareCheckInWithGroup(db: Firestore, me: string, day: DayK
     passage: c.passage,
     note: c.note,
     photo: c.photo,
+    ...(extraPhotos.length > 0 ? { extraPhotos } : {}),
     createdAt: serverTimestamp(),
     groupId,
     reactions: {},

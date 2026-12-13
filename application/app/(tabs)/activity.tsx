@@ -8,7 +8,7 @@ import { relativeDay } from '../../src/domain/dates.ts';
 import { formatPassage } from '../../src/domain/passages.ts';
 import { useReady } from '../../src/session.tsx';
 import { space } from '../../src/theme.ts';
-import { Avatar, Button, Card, Empty, Pill, Screen, T, styles, useTheme } from '../../src/ui.tsx';
+import { Avatar, Button, Card, Empty, PhotoGrid, Pill, Screen, T, styles, useTheme } from '../../src/ui.tsx';
 
 type Item =
   | { kind: 'group'; key: string; checkIn: CheckIn; groupId: string; groupName: string; sortAt: number }
@@ -103,7 +103,8 @@ export default function Activity() {
               </View>
               {item.checkIn.passage ? <Pill label={formatPassage(item.checkIn.passage)} tone="soft" /> : null}
             </View>
-            {item.checkIn.note ? <T style={{ marginTop: space.md }}>{item.checkIn.note}</T> : null}
+            {item.checkIn.photos.length > 0 ? <View style={{ marginTop: space.sm }}><PhotoGrid photos={item.checkIn.photos} compact /></View> : null}
+            {item.checkIn.note ? <T style={{ marginTop: space.sm }}>{item.checkIn.note}</T> : null}
           </Card>
         ),
       )}
