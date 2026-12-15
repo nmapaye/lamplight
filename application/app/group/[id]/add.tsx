@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, Share, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { act } from '../../../src/act.ts';
 import { addMembers, membersByIds } from '../../../src/backend/groups.ts';
+import { countHiddenSelections, filterPeopleByName } from '../../../src/domain/peopleSearch.ts';
 import { groupInviteMessage } from '../../../src/links.ts';
 import { useReady } from '../../../src/session.tsx';
 import { palette, radius, space } from '../../../src/theme.ts';
-import { Avatar, Button, Card, Icon, Loading, Screen, SectionTitle, T, styles } from '../../../src/ui.tsx';
+import { Avatar, Button, Card, Icon, Loading, Screen, SearchField, SectionTitle, T, styles } from '../../../src/ui.tsx';
 
 export default function AddMembers() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -17,6 +18,7 @@ export default function AddMembers() {
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     if (!id) return;
@@ -29,9 +31,13 @@ export default function AddMembers() {
     };
   }, [db, id, friends]);
 
+  const candidates = useMemo(() => (inGroup ? filterPeopleByName(friends.filter((f) => !inGroup.has(f)), nameOf, '') : []), [inGroup, friends, nameOf]);
+  const shown = useMemo(() => filterPeopleByName(candidates, nameOf, query), [candidates, nameOf, query]);
+
   if (!group) return null;
   const count = memberCounts[group.id];
-  const candidates = inGroup ? friends.filter((f) => !inGroup.has(f)).sort((a, b) => nameOf(a).localeCompare(nameOf(b))) : [];
+  const hiddenPicks = countHiddenSelections(picked, shown);
+  const allShownPicked = shown.length > 0 && shown.every((uid) => picked.includes(uid));
   const toggle = (uid: string) => setPicked((p) => (p.includes(uid) ? p.filter((x) => x !== uid) : [...p, uid]));
 
   const add = () =>
@@ -90,7 +96,9 @@ export default function AddMembers() {
         </Card>
       ) : (
         <Card>
-          {candidates.map((uid) => {
+          <SearchField value={query} onChange={setQuery} placeholder="Search by name" label="Search friends to add" />
+          {shown.length === 0 ? <T color="textSecondary" style={{ marginVertical: space.md }}>No one matches “{query.trim()}”.</T> : null}
+          {shown.map((uid) => {
             const on = picked.includes(uid);
             return (
               <Pressable
@@ -120,11 +128,17 @@ export default function AddMembers() {
               </Pressable>
             );
           })}
+          {hiddenPicks > 0 ? (
+            <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>
+              {hiddenPicks} picked {hiddenPicks === 1 ? 'friend is' : 'friends are'} hidden by this search.
+            </T>
+          ) : null}
           <View style={[styles.row, { gap: space.sm, marginTop: space.md }]}>
             <Button
-              label={picked.length === candidates.length ? 'Clear' : 'Select all'}
+              label={allShownPicked ? 'Clear' : 'Select all'}
+              disabled={shown.length === 0}
               kind="quiet"
-              onPress={() => setPicked(picked.length === candidates.length ? [] : candidates)}
+              onPress={() => setPicked((p) => (allShownPicked ? p.filter((uid) => !shown.includes(uid)) : [...new Set([...p, ...shown])]))}
             />
             <Button
               label={picked.length === 0 ? 'Pick friends to add' : `Add ${picked.length}`}

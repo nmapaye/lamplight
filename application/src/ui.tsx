@@ -428,6 +428,33 @@ export function Avatar({ uid, name, size = 36, photo, color: preview }: { uid: s
 }
 
 /** A thin line between rows in a card. */
+/** A one-line search box with a clear button. */
+export function SearchField({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
+  return (
+    <View style={[styles.row, styles.field, { paddingVertical: 0, gap: space.sm, marginTop: space.md }]}>
+      <Icon name="magnifyingglass" size={16} color="iconInactive" />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={palette.iconInactive}
+        selectionColor={palette.accent}
+        accessibilityLabel={label}
+        autoCorrect={false}
+        autoCapitalize="none"
+        spellCheck={false}
+        returnKeyType="search"
+        style={{ flex: 1, fontSize: 16, color: palette.textPrimary, minHeight: sizes.touch }}
+      />
+      {value.length > 0 ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={space.sm} onPress={() => onChange('')}>
+          <Icon name="xmark.circle.fill" size={18} color="iconInactive" />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export function Divider() {
   return <View style={{ height: 1, backgroundColor: palette.border, marginVertical: space.xs }} />;
 }
