@@ -1,4 +1,8 @@
-# Backend: Firebase
+# Wellspring backend on Firebase
+
+**Release on hold.** Use the local demo emulator for checks. Deployment and migration
+instructions are for the release owner after separate authorization and confirmation of
+the existing project and migration state. See the [source of truth](../SOURCE-OF-TRUTH.md).
 
 Wellspring keeps profiles, friends, groups, check-ins, comments and chat in Cloud Firestore, and
 signs people in with Sign in with Apple through Firebase Authentication. Everything the app
@@ -20,8 +24,10 @@ not in each other's contacts is awkward, and it can only be tested on a Mac with
 
 Signing in to Firebase and accepting its terms are yours to do.
 
-1. Open https://console.firebase.google.com with your Google account and choose
-   **Create a project**. Any name works, for example `lamplight`. Google Analytics can stay off.
+1. For an existing installation, confirm the project with the owner before proceeding.
+   Only for an authorized new environment, open https://console.firebase.google.com and
+   choose **Create a project**. The display name can be Wellspring. Keep existing project IDs
+   and hosting domains unchanged. Google Analytics can stay off.
 2. **Build > Authentication > Get started > Sign-in method > Apple > Enable > Save.**
    Signing in on an iPhone works without the other fields. Deleting an account also revokes the
    person's Sign in with Apple, which App Review expects, and Firebase's

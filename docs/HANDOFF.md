@@ -1,12 +1,17 @@
-# Lamplight handoff: Yoked gaps, 100 to unlimited, TestFlight for the challenge
+# Wellspring handoff from December 7, 2026
+
+**Historical reference.** This describes an older revision. For the current repository,
+group model and release hold, see the [source of truth](../SOURCE-OF-TRUTH.md)
+and [backend notes](BACKEND.md).
 
 For Orchestrator and Dottie. Written 2026-12-07 by Claude from a read-only look at
 `nmapaye/lamplight` main (`2d0298c`). The local branches on Nathan's Mac (`dot/groups-100`
 at `117401c`, `dot/ios-native-invites`) are known only from Dottie's Dec 6 note.
 
-## Where things stand
+## Where things stood on December 7
 
-- Release checkout: `nmapaye/lamplight` on Nathan's Mac. `nmapaye/kenbunshoko` is a mirror.
+- The release checkout at the time was `nmapaye/lamplight` on Nathan's Mac. The team also
+  used `nmapaye/kenbunshoko` for reference.
 - Build 0.1.0 (1) is in Nathan's one-person internal TestFlight group. Apple sign-in works.
 - `main` still caps groups at 12 (`MAX_GROUP_SIZE`, rules `sizeOk()`); `dot/groups-100`
   raises it to 100.
@@ -15,11 +20,13 @@ at `117401c`, `dot/ios-native-invites`) are known only from Dottie's Dec 6 note.
   On Dec 7 Nathan chose unlimited first, so the challenge build waits for the new member model.
 - Reference code: `nmapaye/kenbunshoko` branch `claude/unlimited-groups-reference` holds an
   unlimited-group data layer (rules, backend, 20 passing emulator tests, half the screens).
-  It is built on the mirror's older main, so it needs porting.
+  It was built on that repository's older main. The shared app later adopted the new
+  membership model in [#5](https://github.com/nmapaye/lamplight/pull/5).
 
-## 1. Yoked features against Lamplight main
+## 1. Yoked features against Wellspring main
 
-Already in Lamplight main:
+Wellspring already included these features at that revision.
+
 - Daily check-in with passage, note and photo; personal and group streaks.
 - Groups with invite codes and links, friends, adding friends to a group.
 - Group feed with reactions and threaded comments; group chat (text).
@@ -94,7 +101,7 @@ What the reference branch does instead (a tested way through, port as needed)
 - Known limit: one `days` document per day holds every reader's id, so past about 20,000
   readers on one day it needs sharding or a server counter.
 
-Migration note: Lamplight has live testers (Nathan only, per Dottie's note). Moving from
+The earlier Wellspring build had live testers (Nathan only, per Dottie's note). Moving from
 `memberIds` to a members subcollection needs a one-time copy for existing groups, or a
 fresh Firestore, before the new rules go live.
 

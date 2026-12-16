@@ -1,8 +1,11 @@
 # Wellspring
 
-Wellspring (formerly Lamplight) is a free iPhone app for reading the Bible together. Every app
+Wellspring is a free iPhone app for reading the Bible together. Every app
 feature is available without a subscription. Friends log a quiet time (QT) each day with photos,
 what they read and what stood out to them, and their groups see it right away.
+
+For the shared repository, branch rules, release hold and naming exceptions, see
+[Wellspring's source of truth](SOURCE-OF-TRUTH.md).
 
 - **Main**: this week as seven day rings, Sunday first; up to three pinned groups (each with its
   streak of days everyone in it read, and a bar of how much of the group has read today, gold

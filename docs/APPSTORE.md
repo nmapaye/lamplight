@@ -1,12 +1,15 @@
-# App Store submission
+# Wellspring App Store submission
+
+**Release on hold.** These are reference notes. See the [source of truth](../SOURCE-OF-TRUTH.md)
+before doing any release work.
 
 What's in the app for App Review, and what goes in App Store Connect. Nathan is the account
 holder and David is an App Manager. `docs/TESTFLIGHT.md` covers the build and upload.
 
-The listing below was entered in App Store Connect on December 14, 2026 and hasn't been submitted.
-Still missing there: the support and privacy links, the demo group's code, the contact details for
-App Review, and the build. The privacy answers are saved but not published, because they need the
-privacy link first.
+The December 14, 2026 notes recorded an unsubmitted listing with the support and privacy
+links, demo group code, review contact details and build outstanding. They recorded privacy
+answers as saved and unpublished. The name below follows the owner's instruction. The live
+record still needs separate verification by the release owner.
 
 ## In the app already
 
@@ -44,15 +47,14 @@ privacy link first.
    Note the group code for the review notes.
 5. Build, archive and upload version 1.0.0 as in `docs/TESTFLIGHT.md`, and try it from
    TestFlight on a clean iPhone.
-6. Once the app record exists, its App Store link is
+6. The existing app record's App Store link takes the form
    `https://apps.apple.com/app/id<Apple ID>` (App Information > Apple ID). Put it in
    `EXPO_PUBLIC_APP_STORE_URL` and deploy the website again, so invite pages link to it.
 
 ## App Store Connect
 
 **App Information**
-- Name: Wellspring: Read Together ("Wellspring" alone is taken). The name under the icon stays
-  Wellspring.
+- Keep the listing name **Lamplight: Read Together**. The name under the icon stays Wellspring.
 - Subtitle (30 characters): Read the Bible with friends
 - Category: Reference, with Lifestyle second.
 - Content rights: the app shows no third-party content. The Bible translations are public
