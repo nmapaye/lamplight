@@ -29,7 +29,7 @@ Compare trees or patches before counting a branch's work as missing from main.
 | `claude/factory-operator-rule` at `b558b2e` | The tree matches #20 at `4430464`. |
 | Dependabot patch branch at `cac63e5` | The patch matches #12 at `321f61d`. Leave the older, closed #7 separate. |
 | [#6](https://github.com/nmapaye/lamplight/pull/6) at `4d7e427` | Keep open for separate review. Its four-photo proposal differs from the three-photo, seven-day model on main. The Bible picker also overlaps #10. |
-| [#18](https://github.com/nmapaye/lamplight/pull/18) at `6f96f72` | Friend search and Activity filtering remain a separate open proposal. |
+| [#18](https://github.com/nmapaye/lamplight/pull/18) at `6f96f72` | Open at inventory. This consolidation PR includes its friend search and Activity filters with corrections for hidden filters and ineligible selections. Review the changes here and avoid merging #18 separately. |
 | `handoff/wellspring-release-audit` at `a618197` | Preserve as audit notes. It identifies shared main and lists outstanding work. |
 | [Home landscape](archive/home-landscape/README.md) | Historical artwork and code retained by #19. |
 | Local review fixes, release snapshot, other development worktrees and backups | Keep originals and backup refs in place. Source comparison and backup coverage remain incomplete. Keep the file inventory and any patches private. |

@@ -5,6 +5,8 @@ import {
   countHiddenSelections,
   filterPeopleByName,
   normalizeSearchText,
+  resolvePeopleSearch,
+  retainEligibleSelections,
   searchPeopleIndex,
 } from '../src/domain/peopleSearch.ts';
 
@@ -74,4 +76,44 @@ test('100-member synthetic fixture supports fast case- and accent-insensitive fi
 test('countHiddenSelections counts picked people the search leaves out', () => {
   assert.equal(countHiddenSelections(['a', 'b', 'c'], ['b']), 2);
   assert.equal(countHiddenSelections([], ['b']), 0);
+});
+
+test('removing the last pending request clears search before a new friend appears', () => {
+  for (const { incoming, outgoing } of [
+    { incoming: ['ana'], outgoing: [] },
+    { incoming: [], outgoing: ['ana'] },
+  ]) {
+    const pending = resolvePeopleSearch('ana', [], incoming, outgoing);
+    assert.deepEqual(pending, { visible: true, query: 'ana', searching: true });
+
+    const empty = resolvePeopleSearch(pending.query, [], [], []);
+    assert.deepEqual(empty, { visible: false, query: '', searching: false });
+
+    const friends = ['benny'];
+    const restored = resolvePeopleSearch(empty.query, friends, [], []);
+    assert.deepEqual(restored, { visible: true, query: '', searching: false });
+    assert.deepEqual(filterPeopleByName(friends, () => 'Benny', restored.query), friends);
+  }
+});
+
+test('search stays active while any list is available and clears when the last candidate leaves', () => {
+  const active = resolvePeopleSearch('ana', ['ana'], ['benny'], []);
+  const requestsOnly = resolvePeopleSearch(active.query, [], ['benny'], []);
+  assert.deepEqual(requestsOnly, active);
+  assert.equal(requestsOnly.searching, true);
+  assert.deepEqual(filterPeopleByName(['benny'], () => 'Benny', requestsOnly.query), []);
+  const hidden = resolvePeopleSearch(active.query, []);
+  assert.equal(hidden.visible, false);
+  assert.equal(resolvePeopleSearch(hidden.query, ['benny']).query, '');
+});
+
+test('group picks survive a search but stop counting as soon as they become ineligible', () => {
+  const eligible = ['ana', 'benny'];
+  const shown = filterPeopleByName(eligible, (uid) => uid, 'ben');
+  const picks = retainEligibleSelections(['ana', 'benny'], eligible);
+  assert.equal(countHiddenSelections(picks, shown), 1);
+  const remaining = retainEligibleSelections(picks, ['benny']);
+  assert.deepEqual(remaining, ['benny']);
+  assert.deepEqual(retainEligibleSelections(remaining, eligible), remaining);
+  assert.deepEqual(retainEligibleSelections(remaining, []), []);
 });

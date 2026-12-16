@@ -3,8 +3,8 @@ import { Pressable, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
 import { acceptFriend, removeFriend } from '../src/backend/friends.ts';
-import { filterPeopleByName, normalizeSearchText } from '../src/domain/peopleSearch.ts';
-import { FriendsList, PersonRow } from '../src/Friends.tsx';
+import { filterPeopleByName } from '../src/domain/peopleSearch.ts';
+import { FriendsList, PersonRow, usePeopleSearch } from '../src/Friends.tsx';
 import { friendInviteMessage } from '../src/links.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
@@ -14,8 +14,7 @@ import { Button, Card, Empty, Icon, Screen, SearchField, SectionTitle, T, styles
 export default function Friends() {
   const { db, me, profile, friends, incoming, outgoing, nameOf } = useReady();
   const [busy, setBusy] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const searching = normalizeSearchText(query).length > 0;
+  const { visible: showSearch, query, setQuery, searching } = usePeopleSearch(friends, incoming, outgoing);
   const shown = useMemo(
     () => ({
       friends: filterPeopleByName(friends, nameOf, query),
@@ -24,7 +23,6 @@ export default function Friends() {
     }),
     [friends, incoming, outgoing, nameOf, query],
   );
-  const hasPeople = friends.length + incoming.length + outgoing.length > 0;
   const noMatches = searching && shown.friends.length + shown.incoming.length + shown.outgoing.length === 0;
 
   const shareCode = () => {
@@ -35,7 +33,7 @@ export default function Friends() {
   return (
     <Screen padTop={false}>
       <Button label="Add a friend" icon="person.badge.plus" onPress={() => router.push('/add-friend')} />
-      {hasPeople ? <SearchField value={query} onChange={setQuery} placeholder="Search by name" label="Search friends by name" /> : null}
+      {showSearch ? <SearchField value={query} onChange={setQuery} placeholder="Search by name" label="Search friends by name" /> : null}
       {noMatches ? <Empty title="No matching people" body={`No one matches “${query.trim()}”.`} /> : null}
 
       {shown.incoming.length > 0 ? (
@@ -69,7 +67,7 @@ export default function Friends() {
       {!searching || shown.friends.length > 0 ? (
         <SectionTitle>{shown.friends.length === 1 ? '1 friend' : `${shown.friends.length} friends`}</SectionTitle>
       ) : null}
-      {friends.length === 0 ? (
+      {!searching && friends.length === 0 ? (
         <Empty
           title="Find your people"
           body="Send your friend code to someone, or enter theirs. Friends can add each other to groups and see each other’s quiet times."

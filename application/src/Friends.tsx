@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { friendsCheckInsOn } from './backend/checkins.ts';
 import type { CheckIn } from './backend/types.ts';
 import { formatPassages } from './domain/passages.ts';
+import { resolvePeopleSearch } from './domain/peopleSearch.ts';
 import { extendStreak, liveStreak } from './domain/streaks.ts';
 import { useReady } from './session.tsx';
 import { StatusAvatar, Streak } from './progress.tsx';
@@ -13,6 +14,14 @@ import { Card, Chevron, T, styles } from './ui.tsx';
 
 /** Friends whose day is looked up, one read each. Past this, they show without today's status. */
 const FRIENDS_LOOKED_UP = 50;
+
+/** Keep a query only while the person can see and clear the search field. */
+export function usePeopleSearch(...lists: (readonly string[])[]) {
+  const [input, setQuery] = useState('');
+  const search = resolvePeopleSearch(input, ...lists);
+  if (input !== search.query) setQuery(search.query);
+  return { ...search, setQuery };
+}
 
 /** A person with their face, name and leaf streak, or whatever `children` puts on the right. */
 export function PersonRow({ uid, subtitle, children, onPress }: { uid: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void }) {

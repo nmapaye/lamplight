@@ -4,7 +4,8 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { act } from '../../../src/act.ts';
 import { addMembers, membersByIds } from '../../../src/backend/groups.ts';
-import { countHiddenSelections, filterPeopleByName } from '../../../src/domain/peopleSearch.ts';
+import { countHiddenSelections, filterPeopleByName, retainEligibleSelections } from '../../../src/domain/peopleSearch.ts';
+import { usePeopleSearch } from '../../../src/Friends.tsx';
 import { groupInviteMessage } from '../../../src/links.ts';
 import { useReady } from '../../../src/session.tsx';
 import { palette, radius, space } from '../../../src/theme.ts';
@@ -15,10 +16,9 @@ export default function AddMembers() {
   const { db, groups, friends, nameOf, photoOf, memberCounts, refreshCounts } = useReady();
   const group = groups.find((g) => g.id === id);
   const [inGroup, setInGroup] = useState<Set<string> | null>(null);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [selection, setSelection] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [query, setQuery] = useState('');
 
   useEffect(() => {
     if (!id) return;
@@ -31,19 +31,22 @@ export default function AddMembers() {
     };
   }, [db, id, friends]);
 
-  const candidates = useMemo(() => (inGroup ? filterPeopleByName(friends.filter((f) => !inGroup.has(f)), nameOf, '') : []), [inGroup, friends, nameOf]);
+  const candidates = useMemo(() => (group && inGroup ? friends.filter((f) => !inGroup.has(f)) : []), [group, inGroup, friends]);
+  const { visible: showSearch, query, setQuery } = usePeopleSearch(candidates);
   const shown = useMemo(() => filterPeopleByName(candidates, nameOf, query), [candidates, nameOf, query]);
+  const picked = useMemo(() => retainEligibleSelections(selection, candidates), [selection, candidates]);
+  if (picked.length !== selection.length) setSelection(picked);
 
   if (!group) return null;
   const count = memberCounts[group.id];
   const hiddenPicks = countHiddenSelections(picked, shown);
   const allShownPicked = shown.length > 0 && shown.every((uid) => picked.includes(uid));
-  const toggle = (uid: string) => setPicked((p) => (p.includes(uid) ? p.filter((x) => x !== uid) : [...p, uid]));
+  const toggle = (uid: string) => setSelection((p) => (p.includes(uid) ? p.filter((x) => x !== uid) : [...p, uid]));
 
   const add = () =>
     act(async () => {
       const result = await addMembers(db, group.id, picked.map((uid) => ({ uid })));
-      setPicked([]);
+      setSelection([]);
       setInGroup((s) => new Set([...(s ?? []), ...result.added]));
       refreshCounts();
       if (result.failed.length) {
@@ -87,7 +90,7 @@ export default function AddMembers() {
       <SectionTitle>Add from your friends</SectionTitle>
       {!inGroup ? (
         <Loading />
-      ) : candidates.length === 0 ? (
+      ) : !showSearch ? (
         <Card>
           <T color="textSecondary">
             {friends.length === 0 ? 'Once you add friends, you can put them in this group with one tap.' : 'All your friends are in this group.'}
@@ -138,7 +141,7 @@ export default function AddMembers() {
               label={allShownPicked ? 'Clear' : 'Select all'}
               disabled={shown.length === 0}
               kind="quiet"
-              onPress={() => setPicked((p) => (allShownPicked ? p.filter((uid) => !shown.includes(uid)) : [...new Set([...p, ...shown])]))}
+              onPress={() => setSelection((p) => (allShownPicked ? p.filter((uid) => !shown.includes(uid)) : [...new Set([...p, ...shown])]))}
             />
             <Button
               label={picked.length === 0 ? 'Pick friends to add' : `Add ${picked.length}`}

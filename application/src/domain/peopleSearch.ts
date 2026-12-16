@@ -15,6 +15,13 @@ export function normalizeSearchText(input: string): string {
     .trim();
 }
 
+/** A hidden field must forget its query before people appear again. */
+export function resolvePeopleSearch(input: string, ...lists: (readonly string[])[]) {
+  const visible = lists.some((list) => list.length > 0);
+  const query = visible ? input : '';
+  return { visible, query, searching: normalizeSearchText(query).length > 0 };
+}
+
 /** Pre-normalizes and deterministically sorts `uids` once for fast on-device filtering. */
 export function buildPeopleIndex(
   uids: readonly string[],
@@ -75,6 +82,13 @@ export function filterPeopleByName(
   query: string,
 ): string[] {
   return searchPeopleIndex(buildPeopleIndex(uids, nameOf), query);
+}
+
+/** Search can hide a pick. Only a change in eligibility should remove it. */
+export function retainEligibleSelections(selected: readonly string[], candidates: readonly string[]): string[] {
+  if (!selected.length) return [];
+  const eligible = new Set(candidates);
+  return selected.filter((uid) => eligible.has(uid));
 }
 
 /** Counts how many currently selected IDs are not visible in `visibleIds`. */
