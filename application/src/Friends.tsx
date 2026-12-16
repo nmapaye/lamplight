@@ -74,13 +74,13 @@ export function FriendsStrip() {
   );
 }
 
-/** Every friend with what they read today and their streak. */
-export function FriendsList() {
+/** Friends with what they read today and their streak, narrowed to `only` when searching. */
+export function FriendsList({ only }: { only?: readonly string[] }) {
   const { today, profiles, nameOf, photoOf } = useReady();
   const { ordered, read } = useFriendsToday();
   return (
     <Card>
-      {ordered.map((uid) => {
+      {(only ?? ordered).map((uid) => {
         const checkIn = read[uid];
         const looked = uid in read;
         const streak = checkIn ? extendStreak(profiles[uid]?.streak, today).count : liveStreak(profiles[uid]?.streak, today);
