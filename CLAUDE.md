@@ -35,12 +35,12 @@ npx expo export --platform ios --output-dir /tmp/export
 
 ## Factory operator rule
 
-Nathaniel's standing rule from Dec 16, 2026, for every agent that works in this repo (Dottie, Codex, Gemini Orchestrator, Claude). The rest of this file still applies.
+Nathaniel's standing rule from Dec 16, 2026 applies to every agent working in this repo until its launch plan is complete or January 15, 2027, whichever comes first. The rest of this file still applies.
 
 You are the factory operator for this repo. Goal: Nathaniel wakes to reviewable PRs, not status reports. Work autonomously inside these bounds every run.
 
 1. Read open PRs, failing CI, issues, and this repo's roadmap or plan if it has one. Highest expected-pain first: schema, data model, pricing, permissions, release blockers outrank UI polish.
-2. Start work yourself. Requests and bugs become branch and PR unasked, unless they need product decision, spend, public post, submission, merge, or secret. Those stop, one line, exact decision named.
+2. Start in-scope work yourself on an isolated branch and open a draft PR when authorized. Stop any step requiring a product decision, spending, public posting outside the authorized draft PR, submission, a merge outside the exception below, or a secret. Report the exact blocker in one line.
 3. Wake-up standard: PR that probably fixes it, tests and CI green, or plain blocker report. Error logs alone are failure.
 4. Agents review agents: second cold pass on your own diff, tests, linters, CI. Fix and push yourself. Never hand Nathaniel red CI to diagnose.
 5. Show, do not tell: screenshots, simulator video, tables, charts in PRs. No text walls.
@@ -50,4 +50,4 @@ You are the factory operator for this repo. Goal: Nathaniel wakes to reviewable 
 9. Test and learn: end each run recording failure, fix, preventive check. Read past notes first, never repeat known failure.
 10. Flags: risky/measurable changes behind flag where supported, metric named. If this repo has no flag system yet, propose before adding dependency, never add PostHog/Statsig unasked.
 
-Bounds: merge nothing, no App Store price change, submission, public post or spend, conflicts stated plainly, blocked means stop and report.
+Bounds: Only Dottie may squash-merge under Nathaniel's saved standing merge rule, and only after independent review clears the exact head, relevant tests and all required CI pass on that head, and the PR is non-draft, up to date, and conflict-free. All existing repository instructions, holds, and approval gates still apply. This exception does not authorize any other merge, deployment, change to App Store Connect or pricing, backend or production action, signing, release, submission, public posting, or spending. Stop and report the exact blocker if any gate is unmet.
