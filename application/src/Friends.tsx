@@ -51,19 +51,32 @@ export function PersonRow({ uid, subtitle, children, onPress }: { uid: string; s
  */
 function useFriendsToday() {
   const { db, today, friends, nameOf } = useReady();
-  const [read, setRead] = useState<Record<string, CheckIn | null>>({});
+  const [result, setResult] = useState<{
+    db: typeof db;
+    today: typeof today;
+    key: string;
+    read: Record<string, CheckIn | null>;
+  }>();
   const byName = useMemo(() => [...friends].sort((a, b) => nameOf(a).localeCompare(nameOf(b))), [friends, nameOf]);
   const key = byName.slice(0, FRIENDS_LOOKED_UP).join(',');
 
-  const load = useCallback(async () => {
-    if (key) setRead(await friendsCheckInsOn(db, key.split(','), today));
-  }, [db, key, today]);
   useFocusEffect(
     useCallback(() => {
-      load().catch(() => undefined);
-    }, [load]),
+      if (!key) return;
+      // The list or day can change before a previous lookup finishes.
+      let current = true;
+      friendsCheckInsOn(db, key.split(','), today)
+        .then((read) => {
+          if (current) setResult({ db, today, key, read });
+        })
+        .catch(() => undefined);
+      return () => {
+        current = false;
+      };
+    }, [db, key, today]),
   );
 
+  const read = result && result.db === db && result.today === today && result.key === key ? result.read : {};
   const ordered = [...byName.filter((u) => read[u]), ...byName.filter((u) => !read[u])];
   return { ordered, read };
 }
@@ -87,6 +100,8 @@ export function FriendsStrip() {
 export function FriendsList({ only }: { only?: readonly string[] }) {
   const { today, profiles, nameOf, photoOf } = useReady();
   const { ordered, read } = useFriendsToday();
+  // Keep the focus effect mounted across empty searches without showing an empty card.
+  if (only?.length === 0) return null;
   return (
     <Card>
       {(only ?? ordered).map((uid) => {

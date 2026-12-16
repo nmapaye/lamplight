@@ -72,7 +72,7 @@ export default function Friends() {
           title="Find your people"
           body="Send your friend code to someone, or enter theirs. Friends can add each other to groups and see each other’s quiet times."
         />
-      ) : shown.friends.length > 0 ? (
+      ) : friends.length > 0 ? (
         <FriendsList only={searching ? shown.friends : undefined} />
       ) : null}
 
