@@ -266,6 +266,45 @@ export async function checkIn(
   return { streak: await refreshMyStreak(db, me, input.day).catch(() => null), missed };
 }
 
+export type Sharing = {
+  ids: readonly string[];
+  previous: readonly string[];
+  selected: readonly string[];
+};
+
+export async function loadSharing(db: Firestore, me: string, day: DayKey, ids: readonly string[]): Promise<Sharing> {
+  const previous = await groupsWithCheckIn(db, me, day, ids);
+  return { ids, previous, selected: previous };
+}
+
+/** An editor save carries the audience the author saw, including explicit removals. */
+export async function saveWithSharing(
+  db: Firestore,
+  me: string,
+  raw: CheckInInput,
+  sharing: Sharing,
+  onSaved?: () => Promise<void>,
+): Promise<CheckInResult> {
+  const input = cleanCheckIn(raw);
+  const { ids, previous, selected } = sharing;
+  const current = await groupsWithCheckIn(db, me, input.day, ids);
+  if (current.length !== previous.length || current.some(id => !previous.includes(id)) || selected.some(id => !ids.includes(id))) {
+    throw new AppError('Sharing changed. Check the group switches again before saving.', 'sharing-changed');
+  }
+  // Only remove a copy that was present when the author explicitly turned it off.
+  // Do this before publishing edits, and surface failures instead of reporting success.
+  for (const id of current) {
+    if (!selected.includes(id)) {
+      try {
+        await removeGroupCopy(db, me, id, input.day);
+      } catch {
+        throw new AppError('Couldn’t finish removing group copies. Some may still be visible. Check sharing and try again.', 'sharing-changed');
+      }
+    }
+  }
+  return checkIn(db, me, input, selected, onSaved);
+}
+
 /** Recomputes your stored streak from your last 400 days of check-ins, and adds them to your lifetime reading. */
 export async function refreshMyStreak(db: Firestore, me: string, today: DayKey): Promise<Streak> {
   const snap = await getDocs(
@@ -394,7 +433,7 @@ export function clearExpiredPhotos(db: Firestore, me: string, now = Date.now()):
 
 /** The groups in `groupIds` that already hold your check-in for `day`. */
 export async function groupsWithCheckIn(db: Firestore, me: string, day: DayKey, groupIds: readonly string[]): Promise<string[]> {
-  const found = await Promise.all(groupIds.map(async (gid) => ((await getDoc(doc(db, 'groups', gid, 'checkins', groupCheckInId(me, day)))).exists() ? gid : null)));
+  const found = await Promise.all(groupIds.map(async (gid) => ((await getDocFromServer(doc(db, 'groups', gid, 'checkins', groupCheckInId(me, day)))).exists() ? gid : null)));
   return found.filter((gid): gid is string => gid !== null);
 }
 

@@ -27,6 +27,17 @@ test('the privacy policy covers what is kept, who sees it and how to delete it',
   }
 });
 
+test('the policy distinguishes access expiry, cleanup, earlier test photos and Apple revocation', () => {
+  const policy = text(privacyPolicy('help@example.com'));
+  assert.match(policy, /new quiet-time photos.*for 7 days/);
+  assert.match(policy, /server then blocks new requests/);
+  assert.match(policy, /earlier test versions.*beyond 7 days/);
+  assert.match(policy, /after the last photo in an entry expires/i);
+  assert.match(policy, /tries to save your quiet-time photos/);
+  assert.match(policy, /tries to revoke its access/);
+  assert.match(policy, /Your Apple Account is unchanged/);
+});
+
 test('the site builds every page with the support address and policies', () => {
   const out = mkdtempSync(join(tmpdir(), 'site-'));
   const files = buildSite(out, settings);
@@ -36,6 +47,10 @@ test('the site builds every page with the support address and policies', () => {
   assert.match(read('index.html'), /Report a post or a person/);
   assert.match(read('terms.html'), /no tolerance for objectionable content/);
   assert.match(read('privacy.html'), /<h1>Privacy Policy<\/h1>/);
+  assert.match(read('privacy.html'), /If that step fails, your Wellspring account can still be deleted/);
+  assert.match(read('privacy.html'), /Copies can remain longer/);
+  assert.match(read('privacy.html'), /earlier test versions.*beyond 7 days/);
+  assert.doesNotMatch(read('privacy.html'), /ends Wellspring’s access|stay on Wellspring’s servers for 7 days/);
   assert.match(read('join.html'), /lamplight/);
   for (const name of files.filter((f) => f.endsWith('.html'))) {
     assert.doesNotMatch(read(name), /undefined|\bnull\b|\[object/, name);

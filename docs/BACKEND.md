@@ -116,6 +116,19 @@ for Hosting 10 GB of files and 360 MB of downloads a day; the website is under 1
 A check-in costs a few writes per group it is shared with, plus one per photo in each place,
 and opening a group reads at most two weeks of its check-ins (12 people x 14 days).
 
+### Editing a quiet time
+
+The camera and day editor both read the current group copies from the server. Group switches
+start off for a new entry. Friends still see the personal copy. Saving checks for a changed
+audience before writing. After confirmation, removing a group clears its comments, photos,
+copy and reader mark before updating the remaining groups. These are separate operations.
+If a group removal fails, check the current copies before retrying. A prior removal can
+already have succeeded. Concurrent writes after the check are still possible.
+
+The old editor selected every group on reopen and skipped rather than removed excluded copies.
+The regression tests in `application/test/emulator/sharing.test.ts` use a fresh reader after
+edits, check the retained group and private photo collections, and exercise a stale editor.
+
 ### Photos
 
 Firebase Storage needs the paid Blaze plan, so photos are small JPEGs in Firestore: up to three
@@ -123,7 +136,7 @@ per check-in, each at most 300,000 base64 characters. Each photo is a document o
 `photos/{0|1|2}` under the check-in and under each group copy, so lists, streaks, Activity and
 calendars read check-ins without photos. The app reads a photo only when it scrolls into view.
 
-Others see a photo for 7 days after it was posted. The rules enforce that: a photo's `postedAt`
+Others see a new photo document for 7 days after it was posted. The rules enforce that: a photo's `postedAt`
 must be the time of the write (`request.time`), and nobody can read it once
 `postedAt + 7 days` has passed. The app can't write `request.time + 7 days` exactly, so the
 rules compare against `postedAt` rather than storing an expiry. Editing a quiet time keeps the
@@ -141,7 +154,7 @@ is removed, but the rules still hide the photos on time. A photo stays on the se
 days until its poster opens the app again. Deleting your account deletes every photo with its
 check-in (see "Deleting an account" below).
 
-Your own photos are also saved in the app's documents folder on the phone you posted from
+The app also tries to save your photos in the app's documents folder on the phone you posted from
 (`photos/{uid}/{day}/`), so you keep seeing them after their 7 days. iPhone backups include
 that folder. It doesn't sync between devices, and deleting the app without a backup loses it.
 

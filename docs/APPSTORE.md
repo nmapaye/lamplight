@@ -17,7 +17,7 @@ privacy link first.
 | A way to block abusive users (1.2) | Block in the same menus and on profiles, which also files a report; Settings > Blocked people |
 | Filtering objectionable content (1.2) | Posts, names, usernames, group names and verses with strong profanity or slurs are refused (`application/src/domain/moderation.ts`) |
 | Contact information (1.2) | Settings > Help and policies > Contact us, the website's home page, and the end of both policies |
-| Account deletion in the app (5.1.1) | Settings > Delete account, which also revokes the Apple sign-in |
+| Account deletion in the app (5.1.1) | Settings > Delete account also attempts to revoke Apple access. Check revocation separately because Wellspring account deletion can succeed without it. |
 | Privacy policy in the app and on the web (5.1.1) | Settings > Help and policies > Privacy Policy, and `/privacy` on the website |
 | Sign in with Apple (4.8) | The only sign-in |
 | A privacy manifest and purpose strings (5.1.1) | `application/app.json`: name, user id, photos, messages and other posts, for app functionality only; camera and photo prompts say what they're for. The widget has its own manifest in `application/targets/widget/PrivacyInfo.xcprivacy` |
@@ -108,7 +108,10 @@ privacy link first.
 - App Review notes:
 
   > Wellspring is for reading the Bible each day with friends and groups. Sign in with Apple
-  > creates an account.
+  > opens or creates an account. The offline Bible is also available from the sign-in screen.
+  > New users choose a username and accept the terms on the welcome screen.
+  > In Log quiet time, select the demo group under Share with to post to it. Friends see
+  > entries on your profile. Turning a group off and confirming removes its copy.
   >
   > To see group features with other people's posts, join our demo group: People > + next to
   > Your groups > Join a group, code XXXXXX. (Before you're in any group, Main also has an
@@ -119,7 +122,7 @@ privacy link first.
   > Report: long-press a chat message or a comment, tap a prayer request, or tap ••• on a
   > quiet time, a profile, a friend's quiet time in Activity or a note in a group's Notes. A
   > group can be reported from its Group settings. Block: the same menus (each says Block and
-  > the person's name), or a profile; blocking also notifies us. Settings > Blocked people
+  > the person's name), or a profile; blocking also attempts to notify us. Settings > Blocked people
   > lists blocked users (Settings is the gear on your profile: tap your picture at the top
   > right). Posts with profanity or slurs are refused. Before using the app, people tick that
   > they agree to the Terms of Use, which don't allow objectionable content or abusive users;
@@ -130,6 +133,8 @@ privacy link first.
   > photos to a quiet time, a chat message, your profile or a group. Reminders are local
   > notifications.
 
+- Verify full reviewer access in a clean session before submitting. A group code is only for
+  joining after sign-in. Avoid using a personal Apple Account as a shared demo login.
 - Before submitting, replace `XXXXXX` with the demo group's code. The group must have
   posts from at least one other account, and its code must let anyone join.
 

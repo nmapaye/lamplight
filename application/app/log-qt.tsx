@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, View } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { act, confirm } from '../src/act.ts';
-import { getMyCheckIn, groupsWithCheckIn } from '../src/backend/checkins.ts';
+import { confirm } from '../src/act.ts';
+import { getMyCheckIn } from '../src/backend/checkins.ts';
 import { LIMITS, type CheckIn } from '../src/backend/types.ts';
 import { logDraft, takeMorePhotos, type LogDraft } from '../src/capture.ts';
 import type { Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { dataUri } from '../src/phonePhotos.ts';
+import { useCheckInSharing } from '../src/CheckInSharing.tsx';
 import { PhotoPrivacyNotice } from '../src/PhotoPrivacyNotice.tsx';
 import { logQuietTime, photosToEdit, photoTotal, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
@@ -84,31 +85,29 @@ function LogQt({ start }: { start: LogDraft }) {
   const close = () =>
     missed.length ? router.back() : confirm('Discard this quiet time?', 'Nothing has been logged yet.', 'Discard', () => router.back());
 
-  const log = () =>
-    act(async () => {
-      const logged = await saving(async () => {
-        const groupIds = groups.map((g) => g.id);
-        // Read the entry fresh: it may have changed since the camera opened.
-        const latest = await getMyCheckIn(db, me, start.day);
-        const kept = mode === 'add' ? await photosToEdit(db, me, latest) : [];
-        const have = latest ? await groupsWithCheckIn(db, me, start.day, groupIds) : groupIds;
-        const shareWith = groupIds.filter((gid) => have.includes(gid) || missed.includes(gid));
-        return logQuietTime(
-          db,
-          me,
-          { day: start.day, passages, note: note.trim() || null, photos: [...kept, ...photos].slice(0, LIMITS.photos) },
-          shareWith,
-        );
-      });
-      if (logged.missed.length === 0) {
-        if (stillHere()) router.back();
-        return;
-      }
-      setMode('replace');
-      setPhotos(logged.photos);
-      setMissed(logged.missed);
-      tellMissed(logged.missed, groups);
-    }, setBusy);
+  const sharing = useCheckInSharing(start.day, busy);
+  const log = () => sharing.submit(async value => {
+    const logged = await saving(async () => {
+      // Read the entry fresh: it may have changed since the camera opened.
+      const latest = await getMyCheckIn(db, me, start.day);
+      const kept = mode === 'add' ? await photosToEdit(db, me, latest) : [];
+      return logQuietTime(
+        db,
+        me,
+        { day: start.day, passages, note: note.trim() || null, photos: [...kept, ...photos].slice(0, LIMITS.photos) },
+        value,
+      );
+    });
+    if (logged.missed.length === 0) {
+      if (stillHere()) router.back();
+      return logged.missed;
+    }
+    setMode('replace');
+    setPhotos(logged.photos);
+    setMissed(logged.missed);
+    tellMissed(logged.missed, groups);
+    return logged.missed;
+  }, setBusy);
 
   return (
     <Screen padTop={false}>
@@ -125,7 +124,8 @@ function LogQt({ start }: { start: LogDraft }) {
         maxLength={LIMITS.note}
         style={{ minHeight: 110, textAlignVertical: 'top' }}
       />
-      <Button label="Log" busy={busy} onPress={log} style={{ marginTop: space.xl }} />
+      {sharing.controls}
+      <Button label="Log" disabled={!sharing.ready || busy} busy={busy} onPress={log} style={{ marginTop: space.xl }} />
     </Screen>
   );
 }

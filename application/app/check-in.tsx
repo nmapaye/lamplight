@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
 import { getMyCheckIn } from '../src/backend/checkins.ts';
@@ -9,11 +9,12 @@ import { makePassage, type Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { choosePhoto } from '../src/photo.ts';
 import { dataUri } from '../src/phonePhotos.ts';
+import { useCheckInSharing } from '../src/CheckInSharing.tsx';
 import { PhotoPrivacyNotice } from '../src/PhotoPrivacyNotice.tsx';
 import { logQuietTime, photosToEdit, takeBackQuietTime, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
 import { palette, space } from '../src/theme.ts';
-import { Button, Card, Field, GlassFill, Icon, Photo, Screen, SectionTitle, Segmented, T, styles } from '../src/ui.tsx';
+import { Button, Field, GlassFill, Icon, Photo, Screen, SectionTitle, Segmented, T, styles } from '../src/ui.tsx';
 
 /** The remove button on a photo. */
 const REMOVE = 24;
@@ -82,28 +83,31 @@ export default function CheckInScreen() {
   };
   const passages = edits.passages ?? startingPassages();
   const note = edits.note ?? base?.note ?? '';
-  // Groups you switched off; groups that load later are shared with too.
-  const [unshared, setUnshared] = useState<string[]>([]);
-  const share = groups.map((g) => g.id).filter((id) => !unshared.includes(id));
   const [busy, setBusy] = useState<string | null>(null);
 
+  const sharing = useCheckInSharing(day, !!busy);
+
   const switchDay = (next: DayKey) => {
+    if (busy || next === day) return;
+    setStored(null);
+    setPhotos([]);
+    sharing.resetDay();
     setDay(next);
     setEdits({});
   };
 
-  const save = () =>
-    act(async () => {
-      const logged = await saving(() => logQuietTime(db, me, { day, passages, note: note.trim() || null, photos }, share));
-      if (logged.missed.length === 0) {
-        if (stillHere()) router.back();
-        return;
-      }
-      // Saved, but not everywhere: the screen now shows what's saved, to try those groups again.
-      setEdits({ passages, note });
-      setPhotos(logged.photos);
-      tellMissed(logged.missed, groups);
-    }, (b) => setBusy(b ? 'save' : null));
+  const save = () => sharing.submit(async value => {
+    const logged = await saving(() => logQuietTime(db, me, { day, passages, note: note.trim() || null, photos }, value));
+    if (logged.missed.length === 0) {
+      if (stillHere()) router.back();
+      return logged.missed;
+    }
+    // Saved, but not everywhere: the screen now shows what's saved, to try those groups again.
+    setEdits({ passages, note });
+    setPhotos(logged.photos);
+    tellMissed(logged.missed, groups);
+    return logged.missed;
+  }, (b) => setBusy(b ? 'save' : null));
 
   const addPhoto = (source: 'camera' | 'library') =>
     act(async () => {
@@ -173,25 +177,7 @@ export default function CheckInScreen() {
         </View>
       ) : null}
 
-      {groups.length > 0 ? (
-        <>
-          <SectionTitle>Share with</SectionTitle>
-          <Card>
-            {groups.map((g) => (
-              <View key={g.id} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.xs }]}>
-                <T style={{ flex: 1 }} numberOfLines={1}>{g.name}</T>
-                <Switch
-                  value={share.includes(g.id)}
-                  onValueChange={(on) => setUnshared((s) => (on ? s.filter((x) => x !== g.id) : [...s, g.id]))}
-                  trackColor={{ true: palette.accent }}
-                  accessibilityLabel={`Share with ${g.name}`}
-                />
-              </View>
-            ))}
-            <T variant="caption" color="iconInactive" style={{ marginTop: space.sm }}>Friends see every quiet time on your profile.</T>
-          </Card>
-        </>
-      ) : null}
+      {sharing.controls}
 
       {failed ? (
         <View style={[styles.row, { gap: space.sm, marginTop: space.xl }]}>
@@ -206,8 +192,8 @@ export default function CheckInScreen() {
           />
         </View>
       ) : null}
-      <Button label={existing ? 'Save changes' : 'Log'} icon="checkmark" busy={busy === 'save'} disabled={!ready} onPress={save} style={{ marginTop: failed ? space.sm : space.xl }} />
-      {existing ? <Button label={`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time`} kind="danger" busy={busy === 'undo'} onPress={undo} style={{ marginTop: space.sm }} /> : null}
+      <Button label={existing ? 'Save changes' : 'Log'} icon="checkmark" busy={busy === 'save'} disabled={!ready || !sharing.ready || !!busy} onPress={save} style={{ marginTop: failed ? space.sm : space.xl }} />
+      {existing ? <Button label={`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time`} kind="danger" busy={busy === 'undo'} disabled={!!busy || !ready} onPress={undo} style={{ marginTop: space.sm }} /> : null}
     </Screen>
   );
 }

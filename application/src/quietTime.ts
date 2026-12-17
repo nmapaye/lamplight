@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import type { Firestore } from 'firebase/firestore';
-import { checkIn, getCheckInPhotos, photosShared, undoCheckIn } from './backend/checkins.ts';
+import { getCheckInPhotos, photosShared, saveWithSharing, undoCheckIn, type Sharing } from './backend/checkins.ts';
 import type { CheckIn, Group } from './backend/types.ts';
 import type { DayKey } from './domain/dates.ts';
 import { namesSentence } from './domain/groups.ts';
@@ -14,7 +14,7 @@ import { base64Of, dataUri, keepOnPhone, phonePhotos, removeFromPhone } from './
 
 /** Shown where photos are added. */
 export const PHOTO_NOTICE =
-  'Friends and groups see photos for 7 days. After that they’re only on this iPhone, for you: in its backups, not on your other devices, and lost if you delete the app without a backup.';
+  'Friends and groups see new photos for 7 days. Server copies can stay longer until cleanup runs. Photos saved on this iPhone stay here and in backups. They don’t sync to other devices. Deleting the app without a backup loses those copies.';
 
 /** A photo on the Log screens: where it shows from, and its slot if the quiet time already has it. */
 export type EditPhoto = { uri: string; slot?: number };
@@ -55,7 +55,7 @@ export type Logged = {
 };
 
 /**
- * Logs or edits your quiet time for a day and shares it with `groupIds`. Its photos go on this
+ * Logs or edits your quiet time for a day and updates the selected groups. Its photos go on this
  * phone as soon as your own copy is saved, before the groups, so a group that fails can't leave
  * them only on the server.
  */
@@ -63,12 +63,12 @@ export async function logQuietTime(
   db: Firestore,
   me: string,
   entry: { day: DayKey; passages: Passage[]; note: string | null; photos: readonly EditPhoto[] },
-  groupIds: readonly string[],
+  sharing: Sharing,
 ): Promise<Logged> {
   const photos = await Promise.all(
     entry.photos.map(async (p) => ({ base64: await base64Of(p.uri), ...(p.slot === undefined ? {} : { slot: p.slot }) })),
   );
-  const { streak, missed } = await checkIn(db, me, { ...entry, photos }, groupIds, () =>
+  const { streak, missed } = await saveWithSharing(db, me, { ...entry, photos }, sharing, () =>
     // The quiet time is saved by now; a phone that can't store the files only misses your copy.
     keepOnPhone(me, entry.day, photos.map((p) => p.base64)).catch(() => undefined),
   );
