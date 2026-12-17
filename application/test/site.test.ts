@@ -49,6 +49,11 @@ test('the site builds every page with the support address and policies', () => {
   assert.match(read('privacy.html'), /<h1>Privacy Policy<\/h1>/);
   assert.match(read('privacy.html'), /If that step fails, your Wellspring account can still be deleted/);
   assert.match(read('privacy.html'), /Copies can remain longer/);
+  assert.match(read('privacy.html'), /pinned groups list.*saves them with your account/);
+  assert.match(read('privacy.html'), /the requests you mark with “Praying”/);
+  assert.match(read('privacy.html'), /Bible translation choice stay on your iPhone/);
+  assert.match(read('privacy.html'), /a report identifying both accounts/);
+  assert.doesNotMatch(read('privacy.html'), /your app settings stay on your iPhone/);
   assert.match(read('privacy.html'), /earlier test versions.*beyond 7 days/);
   assert.doesNotMatch(read('privacy.html'), /ends Wellspring’s access|stay on Wellspring’s servers for 7 days/);
   assert.match(read('join.html'), /lamplight/);

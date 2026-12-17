@@ -267,14 +267,36 @@ export async function checkIn(
 }
 
 export type Sharing = {
+  /** Only groups with a verified audience may be edited. */
+  unavailable: readonly string[];
   ids: readonly string[];
   previous: readonly string[];
   selected: readonly string[];
 };
 
 export async function loadSharing(db: Firestore, me: string, day: DayKey, ids: readonly string[]): Promise<Sharing> {
-  const previous = await groupsWithCheckIn(db, me, day, ids);
-  return { ids, previous, selected: previous };
+  const copies = await Promise.all(ids.map(async id => {
+    try {
+      return await hasGroupCopy(db, me, day, id);
+    } catch (error) {
+      // A stale roster can include a group we can no longer read. Never infer that
+      // its copy is absent. Connection errors still require an explicit retry.
+      if ((error as { code?: string })?.code === 'permission-denied') return null;
+      throw error;
+    }
+  }));
+  const previous = ids.filter((_, i) => copies[i] === true);
+  return {
+    ids: ids.filter((_, i) => copies[i] !== null),
+    unavailable: ids.filter((_, i) => copies[i] === null),
+    previous,
+    selected: previous,
+  };
+}
+
+/** Keep deliberate choices across retries, but never add an unchecked or unreadable group. */
+export function applySharingChoices(value: Sharing, choices: ReadonlyMap<string, boolean>): Sharing {
+  return { ...value, selected: value.ids.filter(id => choices.get(id) ?? value.selected.includes(id)) };
 }
 
 /** An editor save carries the audience the author saw, including explicit removals. */
@@ -287,8 +309,8 @@ export async function saveWithSharing(
 ): Promise<CheckInResult> {
   const input = cleanCheckIn(raw);
   const { ids, previous, selected } = sharing;
-  const current = await groupsWithCheckIn(db, me, input.day, ids);
-  if (current.length !== previous.length || current.some(id => !previous.includes(id)) || selected.some(id => !ids.includes(id))) {
+  const { previous: current, unavailable } = await loadSharing(db, me, input.day, ids);
+  if (unavailable.length || current.length !== previous.length || current.some(id => !previous.includes(id)) || selected.some(id => !ids.includes(id))) {
     throw new AppError('Sharing changed. Check the group switches again before saving.', 'sharing-changed');
   }
   // Only remove a copy that was present when the author explicitly turned it off.
@@ -431,9 +453,13 @@ export function clearExpiredPhotos(db: Firestore, me: string, now = Date.now()):
   return clearPhotosPostedBefore(db, me, Timestamp.fromMillis(now - LIMITS.photoDays * DAY_MS));
 }
 
+async function hasGroupCopy(db: Firestore, me: string, day: DayKey, gid: string): Promise<boolean> {
+  return (await getDocFromServer(doc(db, 'groups', gid, 'checkins', groupCheckInId(me, day)))).exists();
+}
+
 /** The groups in `groupIds` that already hold your check-in for `day`. */
 export async function groupsWithCheckIn(db: Firestore, me: string, day: DayKey, groupIds: readonly string[]): Promise<string[]> {
-  const found = await Promise.all(groupIds.map(async (gid) => ((await getDocFromServer(doc(db, 'groups', gid, 'checkins', groupCheckInId(me, day)))).exists() ? gid : null)));
+  const found = await Promise.all(groupIds.map(async (gid) => (await hasGroupCopy(db, me, day, gid) ? gid : null)));
   return found.filter((gid): gid is string => gid !== null);
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { collection, doc, getDocsFromServer, getDocFromServer } from 'firebase/firestore';
 import { createGroup, joinGroupByCode } from '../../src/backend/groups.ts';
 import { createProfile } from '../../src/backend/profiles.ts';
-import { addComment, getCheckInPhotos, getGroupCheckIn, getMyCheckIn, loadSharing, saveWithSharing } from '../../src/backend/checkins.ts';
+import { addComment, applySharingChoices, getCheckInPhotos, getGroupCheckIn, getMyCheckIn, loadSharing, saveWithSharing } from '../../src/backend/checkins.ts';
 import { dbFor, startEnv } from './env.ts';
 
 let env: Awaited<ReturnType<typeof startEnv>>;
@@ -74,4 +74,35 @@ test('saving an edit to an entry with no group copies keeps it off the group fee
   await saveWithSharing(db, 'author', { ...edit, note: 'A correction' }, reopened);
   assert.equal(await getGroupCheckIn(db, group.id, 'author_' + day), null);
   assert.equal((await getMyCheckIn(db, 'author', day))?.note, 'A correction');
+});
+
+test('a stale group does not block saving to a readable group or the personal record', async () => {
+  const db = dbFor(env, 'author');
+  const reader = dbFor(env, 'reader');
+  const denied = await createGroup(reader, { uid: 'reader', name: 'reader' }, { name: 'Private' });
+  const keep = await createGroup(db, { uid: 'author', name: 'author' }, { name: 'Mine' });
+  const day = '2026-12-15';
+  const entry = { day, passages: [], note: 'Still here', photos: [] };
+  const roster = [denied.id, keep.id];
+  const loaded = await loadSharing(db, 'author', day, roster);
+  assert.deepEqual(loaded.unavailable, [denied.id]);
+  assert.deepEqual(loaded.ids, [keep.id]);
+  const requested = applySharingChoices(loaded, new Map(roster.map(id => [id, true])));
+  assert.deepEqual(requested.selected, [keep.id]);
+  await assert.rejects(saveWithSharing(db, 'author', entry, { ...loaded, selected: roster }), /Sharing changed/);
+  assert.deepEqual((await saveWithSharing(db, 'author', entry, requested)).missed, []);
+  assert.equal((await getMyCheckIn(db, 'author', day))?.note, entry.note);
+  assert.equal((await getGroupCheckIn(db, keep.id, 'author_' + day))?.note, entry.note);
+  assert.equal(await getGroupCheckIn(reader, denied.id, 'author_' + day), null);
+  const personal = await loadSharing(db, 'author', day, [denied.id]);
+  await saveWithSharing(db, 'author', { ...entry, note: 'Personal' }, personal);
+  assert.equal((await getMyCheckIn(db, 'author', day))?.note, 'Personal');
+});
+
+test('an audience refresh keeps explicit additions and exclusions, and respects other current copies', () => {
+  const current = { ids: ['a', 'b', 'c', 'd'], previous: ['a', 'c'], selected: ['a', 'c'], unavailable: ['e'] };
+  const choices = new Map([['a', false], ['b', true], ['e', true]]);
+  const retry = applySharingChoices(current, choices);
+  assert.deepEqual(retry.selected, ['b', 'c']);
+  assert.deepEqual(retry.previous, ['a', 'c']);
 });

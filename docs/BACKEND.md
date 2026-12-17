@@ -125,6 +125,15 @@ copy and reader mark before updating the remaining groups. These are separate op
 If a group removal fails, check the current copies before retrying. A prior removal can
 already have succeeded. Concurrent writes after the check are still possible.
 
+When the server denies access to one group, the editor marks it unavailable and leaves
+any copy there alone. The personal entry and other groups can still be saved. A connection
+failure while checking groups requires a retry. If access changes during save, reload the
+audience before writing. Keep explicit switches on and off for the same account and day.
+
+Account deletion clears phone photos before releasing the profile and name claims. If file
+removal fails, the person can still reach Settings and retry. Some records may already be
+gone. Check Apple revocation separately from deleting the sign-in account.
+
 The old editor selected every group on reopen and skipped rather than removed excluded copies.
 The regression tests in `application/test/emulator/sharing.test.ts` use a fresh reader after
 edits, check the retained group and private photo collections, and exercise a stale editor.

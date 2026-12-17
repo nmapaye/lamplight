@@ -104,7 +104,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
             'Your account: an identifier from Sign in with Apple, and your name if you share it. Wellspring doesn’t ask Apple for your email address.',
             'Your profile: the name and username you choose, a friend code, your reading streak and the chapters you’ve logged, and the picture and favorite verse you add.',
             'For each quiet time, Wellspring stores the day, passages, note and up to three photos.',
-            'What you share with groups and friends: chat messages and photos, comments, reactions, prayer requests, nudges, weekly goals, groups you create and join with the dates you joined and left, and friend requests.',
+            'What you share with groups and friends: chat messages and photos, comments, reactions, prayer requests, the requests you mark with “Praying”, nudges, weekly goals, groups you create and join with the dates you joined and left, and friend requests.',
             'The people you block, and the reports you send, including the words of the post you reported.',
           ],
         ],
@@ -118,8 +118,8 @@ export function privacyPolicy(contact: string | null): LegalDoc {
             'Friends and group members can see new quiet-time photos you share with them for 7 days after you post them. The server then blocks new requests for each expired photo. After the last photo in an entry expires, the app tries to delete the server copies when you use it. Copies can remain longer if you don’t return or cleanup fails.',
             'Photos saved inside entries by earlier test versions can remain visible to people who can read the entry beyond 7 days. Delete the entry to remove those photos.',
             'Group chat, comments and prayer requests: the members of that group.',
-            'Your blocked list and lifetime reading: only you.',
-            'Reports: only the Wellspring team.',
+            'Only you can open your pinned groups list, blocked list and lifetime reading totals in the app. Wellspring saves them with your account.',
+            'Only the Wellspring team can read reports. When you block someone, the app also tries to send the team a report identifying both accounts. Reports remain after account deletion.',
           ],
           'The Wellspring team can see stored data when it’s needed to run the app or act on a report.',
         ],
@@ -127,7 +127,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
       {
         heading: 'On your iPhone only',
         blocks: [
-          'Bible highlights and notes, reminder times and your app settings stay on your iPhone. Reminders are local notifications; Wellspring doesn’t use push notifications. The Home Screen widget reads your streak and your groups’ progress from the app.',
+          'Bible highlights and notes, reminder times, weekly recap and selfie preferences, and your Bible translation choice stay on your iPhone. Reminders are local notifications; Wellspring doesn’t use push notifications. The Home Screen widget reads your streak and your groups’ progress from the app.',
           'Wellspring also tries to save your quiet-time photos on the iPhone you posted from. When it succeeds, you can still see those copies after 7 days. iPhone backups include them. They don’t sync to other devices. Deleting the app without a backup deletes your local copies.',
         ],
       },

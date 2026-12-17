@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 import { act, confirm } from './act.ts';
-import { loadSharing, type Sharing } from './backend/checkins.ts';
+import { applySharingChoices, loadSharing, type Sharing } from './backend/checkins.ts';
 import { AppError } from './backend/types.ts';
 import type { DayKey } from './domain/dates.ts';
 import { useReady } from './session.tsx';
@@ -12,7 +12,8 @@ import { Button, Card, SectionTitle, T, styles } from './ui.tsx';
 export function useCheckInSharing(day: DayKey, busy: boolean) {
   const { db, me, groups } = useReady();
   const [attempt, retry] = useState(0);
-  const [excluded, setExcluded] = useState<string[]>([]);
+  const scope = JSON.stringify([me, day]);
+  const [choices, setChoices] = useState<{ scope: string; values: Map<string, boolean> } | null>(null);
   const roster = JSON.stringify(groups.map(g => g.id).sort());
   const key = JSON.stringify([me, day, roster, attempt]);
   const [result, setResult] = useState<{ key: string; selection: Sharing | null } | null>(null);
@@ -31,16 +32,12 @@ export function useCheckInSharing(day: DayKey, busy: boolean) {
   }, [db, me, day, roster, key]);
   const current = result?.key === key ? result : null;
   const loaded = current?.selection;
-  // A membership refresh must never turn an exclusion back on mid-edit.
-  const selection = loaded && { ...loaded, selected: loaded.selected.filter(id => !excluded.includes(id)) };
+  const selection = loaded && choices?.scope === scope ? applySharingChoices(loaded, choices.values) : loaded;
   function toggle(id: string, on: boolean) {
-    setExcluded(list => on ? list.filter(g => g !== id) : [...list, id]);
-    setResult(state => {
-      if (state?.key !== key || !state.selection) return state;
-      const selected = state.selection.selected.filter(g => g !== id);
-      if (on) selected.push(id);
-      return { key, selection: { ...state.selection, selected } };
-    });
+    setChoices(last => ({
+      scope,
+      values: new Map(last?.scope === scope ? last.values : []).set(id, on),
+    }));
   }
   function submit(save: (value: Sharing) => Promise<readonly string[]>, setBusy: (busy: boolean) => void) {
     if (!selection || busy) return;
@@ -76,8 +73,13 @@ export function useCheckInSharing(day: DayKey, busy: boolean) {
       <Card>
         <T variant="caption" color="iconInactive">Friends see every quiet time on your profile. Select a group to share a copy with its members.</T>
         {!current ? <T>Checking sharing…</T> : !selection ? (
-          <Button label="Retry sharing check" kind="quiet" onPress={() => retry(n => n + 1)} />
-        ) : groups.map(g => (
+          <>
+            <T>Couldn’t check sharing. Connect to the internet and try again before saving.</T>
+            <Button label="Retry sharing check" kind="quiet" onPress={() => retry(n => n + 1)} />
+          </>
+        ) : groups.map(g => selection.unavailable.includes(g.id) ? (
+          <T key={g.id}>{g.name} is unavailable. Saving won’t change any copy there.</T>
+        ) : (
           <View key={g.id} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.xs }]}>
             <T style={{ flex: 1 }} numberOfLines={1}>{g.name}</T>
             <Switch value={selection.selected.includes(g.id)} disabled={busy}
@@ -85,11 +87,14 @@ export function useCheckInSharing(day: DayKey, busy: boolean) {
               accessibilityLabel={'Share with ' + g.name} />
           </View>
         ))}
+        {!!selection?.unavailable.length && (
+          <Button label="Retry unavailable groups" kind="quiet" disabled={busy} onPress={() => retry(n => n + 1)} />
+        )}
       </Card>
     </>
   );
   function resetDay() {
-    setExcluded([]);
+    setChoices(null);
     retry(n => n + 1);
   }
   return { controls, ready: !!selection, submit, resetDay };
