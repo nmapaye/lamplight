@@ -8,8 +8,8 @@ holder and David is an App Manager. `docs/TESTFLIGHT.md` covers the build and up
 
 The December 14, 2026 notes recorded an unsubmitted listing with the support and privacy
 links, demo group code, review contact details and build outstanding. They recorded privacy
-answers as saved and unpublished. The name below follows the owner's instruction. The live
-record still needs separate verification by the release owner.
+answers as saved and unpublished. The name below matches the existing App Store
+Connect record.
 
 ## In the app already
 
@@ -54,7 +54,7 @@ record still needs separate verification by the release owner.
 ## App Store Connect
 
 **App Information**
-- Keep the listing name **Lamplight: Read Together**. The name under the icon stays Wellspring.
+- Keep the listing name **Wellspring: Read Together**. The name under the icon stays Wellspring.
 - Subtitle (30 characters): Read the Bible with friends
 - Category: Reference, with Lifestyle second.
 - **Content rights require review.** Before answering in App Store Connect, the release

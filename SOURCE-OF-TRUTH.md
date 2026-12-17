@@ -3,10 +3,26 @@
 Start from [nmapaye/lamplight on main](https://github.com/nmapaye/lamplight/tree/main).
 The Expo app, Firestore rules, website source and widget live under `application/`.
 
-**Release HOLD.** The local 1.0.0 (2) candidate is a separate snapshot. The shared
-revision below declares 1.0.0 (1). Keep both intact. Neither the candidate nor the
-presence of an archive establishes signing, deployment, App Review access or approval.
-Keep the CDN investigation paused.
+**Release HOLD.** At the last App Store Connect check, version 1.0.0 was in
+**Prepare for Submission**. The only upload shown was 0.1.0 (1). No 1.0.0 build
+was listed. Preserve the shared 1.0.0 (1) source and the separate local 1.0.0 (2)
+snapshot. The snapshot's exact commit and inclusion of #19 remain unverified.
+
+Record the results of these release checks.
+
+- Verify the exact release commit includes #19. With the owner, confirm the
+  production Firebase project, required Firestore indexes and rules, Storage
+  rules and any applicable migration and recovery procedures.
+- Verify signing and test the exact signed candidate on an iPhone. Save a check-in
+  with three photos, reopen it and confirm all three load. Delete only a disposable
+  Wellspring account. Keep the Apple ID intact. Record account deletion and
+  Sign in with Apple token revocation separately.
+- Verify the public privacy and support pages, reviewer access, privacy
+  disclosures and content rights.
+
+Nathan decides whether to lift the hold after these checks pass. Keep the
+CocoaPods CDN investigation paused. This PR does not authorize website deployment,
+upload or submission.
 
 ## Why this repository
 
@@ -37,9 +53,8 @@ Compare trees or patches before counting a branch's work as missing from main.
 ## Names and compatibility
 
 Use **Wellspring** for the app, widget display name, site and product documentation.
-Keep the bundle ID **`com.nmapaye.lamplight`** and the App Store listing
-**Lamplight: Read Together**. The release owner must resolve any inconsistency with
-the live listing before metadata changes.
+Keep the existing App Store Connect record, its name **Wellspring: Read Together**
+and the bundle ID **`com.nmapaye.lamplight`**. No rename is needed.
 
 | Keep unchanged | Why |
 | --- | --- |

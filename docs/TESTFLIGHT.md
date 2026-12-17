@@ -9,7 +9,7 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 
 ## What is already set
 
-- The app shows as Wellspring. Keep the listing **Lamplight: Read Together** and preserve
+- The app shows as Wellspring. Keep the listing **Wellspring: Read Together** and preserve
   the existing bundle ID, App Group, URL scheme and repository for compatibility.
 - Bundle id `com.nmapaye.lamplight`, team `72DC9RVDYJ`, automatic signing.
 - Capabilities, added by prebuild: Sign in with Apple, and the App Group
@@ -61,7 +61,7 @@ testers happen on Nathan's Mac and under his Apple Developer account.
    ```
 
 4. Have the release owner verify the existing iOS record for `com.nmapaye.lamplight` and
-   **Lamplight: Read Together**. Preserve its SKU and metadata. Stop on any mismatch.
+   **Wellspring: Read Together**. Preserve its SKU and metadata. Stop on any mismatch.
 5. Upload `artifacts/testflight/Wellspring.ipa` with Transporter or Xcode Organizer.
 6. In TestFlight, add David as an internal tester (he needs a role on the team in
    App Store Connect > Users and Access) or create an external group with his email.
