@@ -23,7 +23,7 @@ what they read and what stood out to them, and choose which groups receive a cop
   who read, dashed when nobody did; tap a day to see who did their QT on it), members outlined in gold once they've read
   today, stats since the group started (from the top of the page), a group history with reactions and threaded comments, a group chat with reading
   reminders, prayer requests, and Notes with this week's passage. Every group page has an Add
-  member button: add friends straight in, or share the invite code.
+  member button: add friends straight in, or share an HTTPS invite link and its code.
 - **Your profile**: your picture (outlined in gold once you've read today) with your leaf streak,
   your name, @username and favorite verse, Share and Edit profile, then lifetime numbers, how
   much of the Bible you've read, and an eight-week report. Your username is unique and separate
@@ -45,7 +45,8 @@ what they read and what stood out to them, and choose which groups receive a cop
   Sunday recap of your week, the selfie toggle, the Bible translation, and your account
   (with the month you joined), with the people you blocked; then Contact us, the Terms of Use and the Privacy Policy.
 - **A website** on Firebase Hosting with a support page, the Terms and Privacy Policy, and the
-  page invite links open when the app isn't installed.
+  page invite links open when the app isn't installed. Installed apps open the corresponding
+  group or friend invitation; the website keeps the code available for installation and retry.
 - **Widgets** for the Home Screen and Lock Screen with your streak and your groups' progress.
 
 ## Layout
