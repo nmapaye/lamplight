@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { buildSite, readSettings, type SiteSettings } from '../scripts/build-site.ts';
 import { MINIMUM_AGE, privacyPolicy, termsOfUse } from '../src/legal.ts';
 
@@ -41,7 +42,7 @@ test('the policy distinguishes access expiry, cleanup, earlier test photos and A
 test('the site builds every page with the support address and policies', () => {
   const out = mkdtempSync(join(tmpdir(), 'site-'));
   const files = buildSite(out, settings);
-  assert.deepEqual(files.sort(), ['404.html', 'icon.png', 'index.html', 'join.html', 'privacy.html', 'terms.html']);
+  assert.deepEqual(files.sort(), ['.well-known/apple-app-site-association', '404.html', 'icon.png', 'index.html', 'join.html', 'privacy.html', 'terms.html']);
   const read = (name: string) => readFileSync(join(out, name), 'utf8');
   assert.match(read('index.html'), /mailto:help@example\.com/);
   assert.match(read('index.html'), /Report a post or a person/);
@@ -61,6 +62,15 @@ test('the site builds every page with the support address and policies', () => {
   assert.match(read('privacy.html'), /earlier test versions.*beyond 7 days/);
   assert.doesNotMatch(read('privacy.html'), /ends Wellspring’s access|stay on Wellspring’s servers for 7 days/);
   assert.match(read('join.html'), /lamplight/);
+  const config = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')).expo.ios;
+  assert.deepEqual(JSON.parse(read('.well-known/apple-app-site-association')), {
+    applinks: { apps: [], details: [{ appID: `${config.appleTeamId}.${config.bundleIdentifier}`, paths: ['/join/*', '/friend/*'] }] },
+  });
+  const hosting = JSON.parse(readFileSync(new URL('../firebase.json', import.meta.url), 'utf8')).hosting;
+  assert.ok(!hosting.ignore.includes('**/.*'));
+  assert.deepEqual(hosting.headers[0], {
+    source: '/.well-known/apple-app-site-association', headers: [{ key: 'Content-Type', value: 'application/json' }],
+  });
   for (const name of files.filter((f) => f.endsWith('.html'))) {
     assert.doesNotMatch(read(name), /undefined|\bnull\b|\[object/, name);
   }
@@ -69,6 +79,27 @@ test('the site builds every page with the support address and policies', () => {
   buildSite(out, { ...settings, appStoreUrl: 'https://apps.apple.com/app/id123' });
   assert.match(read('index.html'), /href="https:\/\/apps\.apple\.com\/app\/id123">Get Wellspring on the App Store/);
   assert.match(read('join.html'), /class="button secondary" href="https:\/\/apps\.apple\.com\/app\/id123"/);
+});
+
+test('the web fallback keeps the exact invite and rejects malformed paths', () => {
+  const out = mkdtempSync(join(tmpdir(), 'site-invite-'));
+  buildSite(out, { ...settings, testflightUrl: 'https://testflight.apple.com/join/Example' });
+  const page = readFileSync(join(out, 'join.html'), 'utf8');
+  assert.match(page, /Get Wellspring on TestFlight/);
+  const script = page.match(/<script>([\s\S]*?)<\/script>/)![1];
+  const run = (pathname: string) => {
+    const elements = Object.fromEntries(['invite', 'missing', 'title', 'what', 'code', 'open'].map((id) => [id, { hidden: id === 'missing', textContent: '', href: '' }]));
+    runInNewContext(script, { location: { pathname }, document: { getElementById: (id: string) => elements[id] } });
+    return elements;
+  };
+  for (const kind of ['join', 'friend']) {
+    const elements = run(`/${kind}/abc234`);
+    assert.equal(elements.code.textContent, 'ABC234');
+    assert.equal(elements.open.href, `lamplight://${kind}/ABC234`);
+    assert.equal(elements.missing.hidden, true);
+  }
+  assert.equal(run('/join/ABC234/extra').invite.hidden, true);
+  assert.equal(run('/friend/000000').missing.hidden, false);
 });
 
 test('site settings come from the environment, then .env, and need a support address', () => {
