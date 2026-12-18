@@ -45,11 +45,18 @@ export function groupWeekPopulation(
   return members.size;
 }
 
+/** Whether someone had joined by the end of `day`, as far as the recorded dates say. */
+function joinedBy(periods: readonly MembershipPeriod[], uid: string, day: DayKey): boolean {
+  const stays = periods.filter((p) => p.uid === uid);
+  return stays.length === 0 || stays.some((p) => !p.joined || p.joined <= day);
+}
+
 /**
- * How much of a group read on a day. Everyone with a reader mark counts, member that day or not:
- * only members can make one, so a mark outside the recorded dates is someone who joined and then
- * logged yesterday, who left later that day, or whose dates weren't kept. Without `periods` it
- * goes by `fallbackCount`, the members the group has now; without either, nothing is complete.
+ * How much of a group read on a day. Each member counts from the day they joined: before it they
+ * aren't expected, and a quiet time from before it doesn't count for the group. A reader mark
+ * from someone who left later that day still counts, and so does one from someone whose dates
+ * weren't kept. Without `periods` it goes by `fallbackCount`, the members the group has now;
+ * without either, nothing is complete.
  */
 export function groupDayCompletion(
   periods: readonly MembershipPeriod[] | null,
@@ -58,7 +65,7 @@ export function groupDayCompletion(
   me: string,
   fallbackCount: number | null = null,
 ): GroupDayCompletion {
-  const readers = [...new Set(marks)];
+  const readers = [...new Set(marks)].filter((uid) => !periods || joinedBy(periods, uid, day));
   const memberIds = periods && membersInRange(periods, day, day);
   for (const uid of readers) memberIds?.add(uid);
   const total = memberIds ? memberIds.size : Math.max(fallbackCount ?? 0, readers.length);
@@ -70,6 +77,24 @@ export function groupDayCompletion(
     share: known && total ? readers.length / total : 0,
     mine: readers.includes(me),
   };
+}
+
+/**
+ * Changes whenever anything a group's card draws does. The share is part of it: while the member
+ * count loads, a group where everyone has read already says "2 of 2" with a share of 0.
+ */
+export function completionKey({ readers, total, share, mine }: GroupDayCompletion): string {
+  return `${readers.length}/${total}/${share}/${mine}`;
+}
+
+/** Members who joined on each day after the group was made, earliest first, for a calendar's join points. */
+export function joinPoints(periods: readonly MembershipPeriod[] | null, firstDay: DayKey | null, from: DayKey, to: DayKey): { day: DayKey; uids: string[] }[] {
+  const byDay = new Map<DayKey, Set<string>>();
+  for (const { uid, joined } of periods ?? []) {
+    if (!joined || joined < from || joined > to || (firstDay !== null && joined <= firstDay)) continue;
+    byDay.set(joined, (byDay.get(joined) ?? new Set()).add(uid));
+  }
+  return [...byDay].map(([day, uids]) => ({ day, uids: [...uids] })).sort((a, b) => a.day.localeCompare(b.day));
 }
 
 /**

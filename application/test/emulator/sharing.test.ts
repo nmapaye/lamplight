@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { collection, doc, getDocsFromServer, getDocFromServer } from 'firebase/firestore';
 import { createGroup, joinGroupByCode } from '../../src/backend/groups.ts';
 import { createProfile } from '../../src/backend/profiles.ts';
-import { addComment, applySharingChoices, getCheckInPhotos, getGroupCheckIn, getMyCheckIn, loadSharing, pendingSharingChoices, readPhotosForEdit, saveWithSharing } from '../../src/backend/checkins.ts';
+import { addComment, applySharingChoices, getCheckInPhotos, getGroupCheckIn, getMyCheckIn, loadSharing, pendingSharingChoices, readPhotosForEdit, saveWithAllGroups, saveWithSharing } from '../../src/backend/checkins.ts';
 import { dbFor, startEnv } from './env.ts';
 
 let env: Awaited<ReturnType<typeof startEnv>>;
 before(async () => {
-  env = await startEnv('demo-lamplight-sharing');
+  env = await startEnv('demo-wellspring-sharing');
   await env.clearFirestore();
   for (const uid of ['author', 'reader']) await createProfile(dbFor(env, uid), uid, uid);
 });
@@ -262,4 +262,26 @@ test('a replacement during group delivery stops old photos, retries and stale re
   const remove = { ...initial, previous: [group.id] };
   await assert.rejects(saveWithSharing(db, 'author', retry, remove), { code: 'entry-changed' });
   assert.deepEqual(await getCheckInPhotos(db, (await copy())!), ['Yg==']);
+});
+
+test('a quiet time goes to every group you’re in, and an edit adds it where it’s missing', async () => {
+  const db = dbFor(env, 'everywhere');
+  await createProfile(db, 'everywhere', 'everywhere');
+  const me = { uid: 'everywhere', name: 'everywhere' };
+  const day = '2026-12-18';
+  const copy = (gid: string) => getGroupCheckIn(db, gid, `everywhere_${day}`);
+  const first = await createGroup(db, me, { name: 'First', joinMode: 'open' });
+  const second = await createGroup(db, me, { name: 'Second', joinMode: 'open' });
+  const entry = { day, passages: [{ book: 'John', from: 1, to: 1 }], note: 'One', photos: [{ base64: 'YQ==' }] };
+  assert.deepEqual((await saveWithAllGroups(db, 'everywhere', entry)).missed, []);
+  assert.equal((await copy(first.id))?.note, 'One');
+  assert.equal((await copy(second.id))?.note, 'One');
+  // A group joined since then gets it with the next edit, photos and all.
+  const third = await createGroup(db, me, { name: 'Third', joinMode: 'open' });
+  assert.equal(await copy(third.id), null);
+  assert.deepEqual((await saveWithAllGroups(db, 'everywhere', { ...entry, note: 'Two', photos: [{ base64: 'YQ==', slot: 0 }] })).missed, []);
+  for (const { id } of [first, second, third]) assert.equal((await copy(id))?.note, 'Two');
+  const added = await copy(third.id);
+  assert.ok(added);
+  assert.deepEqual(await getCheckInPhotos(db, added), ['YQ==']);
 });

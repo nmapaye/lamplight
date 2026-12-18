@@ -308,7 +308,7 @@ export async function readPhotosForEdit(db: Firestore, me: string, entry: CheckI
 }
 
 /**
- * Checks you in for a day (today, or yesterday if you forgot): your own record, then a copy and
+ * Checks you in for a day (the app only logs today): your own record, then a copy and
  * a reader mark in each group, each with its photos. `onSaved` runs once your own record is
  * written. A group that fails doesn't stop the others; it comes back in `missed`. Then
  * recomputes your streak, whether or not every group got it.
@@ -437,6 +437,27 @@ export async function saveWithSharing(
   return checkIn(db, me, input, selected, onSaved, previous);
 }
 
+/** Every group you're in now, from the server: the live list can be empty while it reconnects. */
+export async function myGroupIds(db: Firestore, me: string): Promise<string[]> {
+  const memberships = await getDocsFromServer(query(collectionGroup(db, 'members'), where('uid', '==', me)));
+  return memberships.docs.flatMap((member) => member.ref.parent.parent?.id ?? []);
+}
+
+/** Saves a quiet time and shares it with every group you're in, adding a copy where one is missing. */
+export async function saveWithAllGroups(db: Firestore, me: string, raw: CheckInInput, onSaved?: () => Promise<void>): Promise<CheckInResult> {
+  const save = async () => {
+    const sharing = await loadSharing(db, me, raw.day, await myGroupIds(db, me));
+    return saveWithSharing(db, me, raw, { ...sharing, unavailable: [], selected: sharing.ids }, onSaved);
+  };
+  try {
+    return await save();
+  } catch (error) {
+    // A copy changed between the two reads, before anything was saved. Read them again once.
+    if (error instanceof AppError && error.code === 'sharing-changed') return save();
+    throw error;
+  }
+}
+
 /** Recomputes your stored streak from your last 400 days of check-ins, and adds them to your lifetime reading. */
 export async function refreshMyStreak(db: Firestore, me: string, today: DayKey): Promise<Streak> {
   const snap = await getDocs(
@@ -477,14 +498,8 @@ async function removeGroupCopy(db: Firestore, me: string, groupId: string, day: 
 
 /** Takes back a check-in for a day, with its photos, everywhere it was shared. */
 export async function undoCheckIn(db: Firestore, me: string, day: DayKey, groupIds: readonly string[]): Promise<Streak> {
-  // The live roster can be empty while the membership listener reconnects.
   // Resolve memberships before any deletes. A refused query must leave the entry intact.
-  const memberships = await getDocsFromServer(query(collectionGroup(db, 'members'), where('uid', '==', me)));
-  const places = new Set(groupIds);
-  for (const member of memberships.docs) {
-    const group = member.ref.parent.parent;
-    if (group) places.add(group.id);
-  }
+  const places = new Set([...groupIds, ...await myGroupIds(db, me)]);
   for (const gid of places) await removeGroupCopy(db, me, gid, day);
   const mine = doc(db, 'users', me, 'checkins', day);
   const batch = writeBatch(db);
@@ -529,23 +544,20 @@ export async function shareCheckInWithGroup(db: Firestore, me: string, day: DayK
   return true;
 }
 
-/**
- * A check-in's photos as base64, one document read each. A photo whose days are over, or that
- * is gone, is null.
- */
+/** One of a check-in's photos as base64, or null when its days are over or it's gone. */
+export async function getCheckInPhoto(db: Firestore, c: Pick<CheckIn, 'id' | 'uid' | 'groupId'>, slot: number): Promise<string | null> {
+  try {
+    const data = (await getDoc(photoRef(checkInRef(db, c), slot))).data()?.data;
+    return typeof data === 'string' ? data : null;
+  } catch (e) {
+    if (isPermissionError(e)) return null;
+    throw e;
+  }
+}
+
+/** All of a check-in's photos as base64, one document read each; null for any that are gone. */
 export async function getCheckInPhotos(db: Firestore, c: Pick<CheckIn, 'id' | 'uid' | 'groupId' | 'photoCount'>): Promise<(string | null)[]> {
-  const ref = checkInRef(db, c);
-  return Promise.all(
-    Array.from({ length: Math.min(c.photoCount, LIMITS.photos) }, async (_, i) => {
-      try {
-        const data = (await getDoc(photoRef(ref, i))).data()?.data;
-        return typeof data === 'string' ? data : null;
-      } catch (e) {
-        if (isPermissionError(e)) return null;
-        throw e;
-      }
-    }),
-  );
+  return Promise.all(Array.from({ length: Math.min(c.photoCount, LIMITS.photos) }, (_, i) => getCheckInPhoto(db, c, i)));
 }
 
 /**

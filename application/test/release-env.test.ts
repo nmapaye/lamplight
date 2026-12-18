@@ -22,7 +22,7 @@ test('a release build needs the Firebase settings and a support address', () => 
   const { EXPO_PUBLIC_SUPPORT_EMAIL: _, ...noSupport } = complete;
   assert.match(releaseProblems(noSupport).join(' '), /EXPO_PUBLIC_SUPPORT_EMAIL is missing/);
   assert.match(releaseProblems({ ...complete, EXPO_PUBLIC_SUPPORT_EMAIL: 'nobody' }).join(' '), /doesn’t look like an email/);
-  assert.match(releaseProblems({ ...complete, EXPO_PUBLIC_FIREBASE_PROJECT_ID: 'demo-lamplight' }).join(' '), /demo project/);
+  assert.match(releaseProblems({ ...complete, EXPO_PUBLIC_FIREBASE_PROJECT_ID: 'demo-wellspring' }).join(' '), /demo project/);
   assert.equal(releaseProblems({}).length, 5);
 });
 

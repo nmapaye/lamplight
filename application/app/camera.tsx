@@ -1,6 +1,6 @@
 // The in-app camera: a dark viewfinder, close and flash at the top, the library, shutter and Next
-// at the bottom, and the photos taken so far (tap one to delete it). With the selfie setting on,
-// the front camera takes a selfie right after each photo. Next goes on to the Log screen; with
+// at the bottom, and the photos taken so far (tap one to delete it). With the archived selfie
+// feature and its setting on, the front camera takes one right after each photo. Next goes on to the Log screen; with
 // `more` (how many photos still fit), the photos go back to the Log screen that asked for them.
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,6 +11,7 @@ import { act } from '../src/act.ts';
 import { getMyCheckIn } from '../src/backend/checkins.ts';
 import { LIMITS, type CheckIn } from '../src/backend/types.ts';
 import { deliverPhotos, openLog, type LogDraft } from '../src/capture.ts';
+import { features } from '../src/features.ts';
 import { pickPhoto, shrinkPhoto } from '../src/photo.ts';
 import { photoTotal } from '../src/quietTime.ts';
 import { usePrefs } from '../src/prefs.ts';
@@ -78,7 +79,8 @@ function EntryExists({ existing, adding, onAdd, onReplace, onCancel, onDismiss }
 export default function CameraScreen() {
   const { more } = useLocalSearchParams<{ more?: string }>();
   const { db, me, today } = useReady();
-  const { selfie } = usePrefs();
+  const prefs = usePrefs();
+  const selfie = features.selfieEnabled && prefs.selfie;
   const insets = useSafeAreaInsets();
   const camera = useRef<CameraView>(null);
   const cameraReady = useRef<(() => void) | null>(null);

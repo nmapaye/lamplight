@@ -1,5 +1,5 @@
 {
-  "name": "lamplight",
+  "name": "wellspring",
   "version": "1.0.0",
   "main": "expo-router/entry",
   "private": true,
@@ -7,7 +7,7 @@
     "start": "expo start",
     "ios": "expo run:ios",
     "test": "node --test test/*.test.ts",
-    "test:emulator": "firebase emulators:exec --only firestore --project demo-lamplight \"node --test test/emulator/*.test.ts\"",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-wellspring \"node --test test/emulator/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src app test plugins targets",
     "check": "npm run typecheck && npm run lint && npm test",

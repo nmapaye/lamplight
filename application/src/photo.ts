@@ -1,5 +1,4 @@
 // Turns a picked photo into a small JPEG that fits inside one Firestore document.
-import { Alert } from 'react-native';
 import * as Device from 'expo-device';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -32,19 +31,6 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<string | 
   const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets[0]) return null;
   return shrinkPhoto(result.assets[0].uri);
-}
-
-/** pickPhoto, pointing to the Settings app when camera access is off. */
-export async function choosePhoto(source: 'camera' | 'library'): Promise<string | null> {
-  try {
-    return await pickPhoto(source);
-  } catch (e) {
-    if (e instanceof Error && e.message === 'camera-permission') {
-      Alert.alert('Camera access', 'Turn on camera access for Wellspring in the Settings app to take a photo here.');
-      return null;
-    }
-    throw e;
-  }
 }
 
 /** A small square picture for a profile or a group, as base64 JPEG, or null when nothing was picked. */

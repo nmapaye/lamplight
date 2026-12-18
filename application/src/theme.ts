@@ -30,8 +30,6 @@ export type Palette = {
   onAccent: string;
   /** The only color for done: a completed day, the done part of a pie or bar. */
   complete: string;
-  /** The same green, lighter: a week still in progress in the weekly report. */
-  completeSoft: string;
   onComplete: string;
   /** What isn't done yet, and empty: always solid. */
   track: string;
@@ -48,6 +46,8 @@ export type Palette = {
   sheet: string;
   /** Mixed into the glass of sheets and pop-outs, so text on them stays readable. */
   sheetTint: string;
+  /** Whiter, for the small profile menu. */
+  menuTint: string;
   overlay: string;
   /** Behind small controls laid over a photo. */
   scrim: string;
@@ -81,7 +81,6 @@ export const palette: Palette = {
   fruitText: '#A55716',
   onAccent: '#FFFFFF',
   complete: '#43A85A',
-  completeSoft: '#B1DDB5',
   onComplete: '#12331F',
   track: '#E2EFE3',
   statusGray: '#CFDCD2',
@@ -91,6 +90,7 @@ export const palette: Palette = {
   surface: '#FFFFFF',
   sheet: 'rgba(255,255,255,0.94)',
   sheetTint: 'rgba(255,255,255,0.3)',
+  menuTint: 'rgba(255,255,255,0.75)',
   overlay: 'rgba(18,51,31,0.20)',
   scrim: 'rgba(18,51,31,0.55)',
   danger: '#B4412F',
@@ -105,6 +105,8 @@ export const gradients = {
   amber: ['#FFE29A', '#F5B841', '#E8913A'],
   /** Only on the camera button. */
   camera: ['#6CC4F0', '#3FB8A0', '#43A85A'],
+  /** The week still under way in the weekly report: `complete`, lighter. */
+  completeSoft: ['#C4E7F9', '#B4DCBD'],
 } as const;
 
 export const glows = {
@@ -113,6 +115,8 @@ export const glows = {
 } as const;
 
 export const cardShadow = '0 6px 20px rgba(31,138,69,0.08)';
+/** Under the profile menu, which floats higher than a card. */
+export const menuShadow = '0 16px 40px rgba(18,51,31,0.18)';
 
 /** CSS for a linear gradient through `stops`, at `angle` degrees (90 runs left to right). */
 export function linearGradient(stops: readonly string[], angle = 135): string {
@@ -139,6 +143,8 @@ export const radius = {
   card: 20,
   /** Rows, fields and buttons. */
   control: 14,
+  /** The profile menu. */
+  menu: 22,
   /** Progress bars. */
   bar: 3,
   /** Fully round: avatars, icon buttons, circles and chips. */
@@ -180,6 +186,15 @@ export const motion = {
   count: 300,
   /** A ring's photo fading in. */
   photo: 200,
+  /** A weekly report bar growing, and the wait between one and the next. */
+  weekBar: 700,
+  weekBarStagger: 50,
+  /** A group's members sliding in, one after another, and then Add. */
+  member: 450,
+  memberStagger: 70,
+  memberAdd: 350,
+  /** The profile menu growing out of its corner. */
+  menu: 250,
   /** Home, after you log: when your groups' bars move. */
   logBars: 1500,
   /** The one curve for all of it: ease-out, no overshoot. */
@@ -227,6 +242,34 @@ export const sprout = {
   stillFor: 1000,
   /** Into the app, once loaded and the intro is over. */
   fadeOut: 400,
+} as const;
+
+/** The sprout behind the top of Home, swaying as on the launch screen. */
+export const hero = {
+  size: 120,
+  /** How far down the page starts, under the top bar. */
+  height: 168,
+  glow: 300,
+  glowFill: 'radial-gradient(circle at center, rgba(255,255,255,0.95), rgba(255,255,255,0.55) 38%, rgba(255,255,255,0) 70%)',
+  /** In the sprout's units: how soft it gets as it fades. */
+  blur: 1.3,
+  /** Scrolled this far: it starts to go, is at its softest, is gone. */
+  fadeFrom: 10,
+  fadeSoft: 70,
+  fadeEnd: 150,
+} as const;
+
+/** Where a calendar starts, and who joined when: lines before a day's cell. */
+export const marks = {
+  line: 2.5,
+  /** Room under a row for a start line's label. */
+  labelHeight: 14,
+  label: 9,
+  /** A day before the start. */
+  dot: 4,
+  avatar: 15,
+  dash: 0.1,
+  gap: 5,
 } as const;
 
 /** Future days in calendars and weeks. */
@@ -306,6 +349,8 @@ export const typography = {
   bodyStrong: { fontFamily: fonts.sansStrong, fontSize: 15, lineHeight: 22.5 },
   caption: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 18 },
   captionStrong: { fontFamily: fonts.sansStrong, fontSize: 13, lineHeight: 18 },
+  /** Under a calendar's start line. */
+  mark: { fontFamily: fonts.sansStrong, fontSize: marks.label, lineHeight: 12, letterSpacing: tracking(marks.label, 0.1) },
   label: { fontFamily: fonts.sansStrong, fontSize: 12, lineHeight: 16, letterSpacing: tracking(12, 0.12), textTransform: 'uppercase' },
   code: { fontFamily: fonts.sansStrong, fontSize: 26, lineHeight: 32, letterSpacing: 4, fontVariant: ['tabular-nums'] },
 } as const;

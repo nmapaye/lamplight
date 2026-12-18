@@ -2,7 +2,7 @@
 import { resolveLinkHost } from '../link-host.cjs';
 import { inviteLink } from './domain/codes.ts';
 
-/** The Firebase Hosting site that serves the join page and universal links, e.g. lamplight-1a2b3.web.app. */
+/** The Firebase Hosting site that serves the join page and universal links, e.g. wellspring-1a2b3.web.app. */
 export const LINK_HOST = resolveLinkHost(process.env.EXPO_PUBLIC_LINK_HOST, process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID);
 
 /** The TestFlight public link testers install from, e.g. https://testflight.apple.com/join/AbCdEf12. */

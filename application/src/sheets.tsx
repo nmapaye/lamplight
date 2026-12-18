@@ -1,7 +1,7 @@
 // Surfaces over a page: a bottom sheet that slides up, and a pop-out that floats in the middle.
 // Both are glass, frosted white where Liquid Glass isn't available, above a soft green overlay.
 // Tap outside or swipe down to close.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -17,8 +17,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { timing, useReduceMotion } from './motion.ts';
 import { reportScroll } from './onScreen.ts';
-import { margin, motion, palette, radius, space } from './theme.ts';
+import { margin, menuShadow, motion, palette, radius, space } from './theme.ts';
 import { GlassFill, IconButton, T, liquidGlass, styles } from './ui.tsx';
 
 const ease = Easing.out(Easing.cubic);
@@ -123,6 +124,11 @@ function useSurface(openKey: unknown, onClose: () => void) {
   return { open, progress, drag, close, scrolled, responders, shown, onShow: () => setShown(true) };
 }
 
+const CloseSurface = createContext<() => void>(() => undefined);
+
+/** Closes the sheet this is in the way a swipe does, for a button inside it. */
+export const useCloseSheet = () => useContext(CloseSurface);
+
 /** The dimmed page behind a sheet or pop-out; tapping it closes. */
 function Overlay({ progress, onPress }: { progress: Animated.Value; onPress: () => void }) {
   return (
@@ -226,7 +232,7 @@ export function BottomSheet({ openKey, onClose, title, titleVariant = 'heading',
           <ActivityIndicator color={palette.accent} style={{ marginVertical: space.xl, marginBottom: bottom + space.xl }} />
         ) : (
           <SurfaceScroll tallest={tallest} scrolledRef={scrolled} onEndReached={onEndReached} contentStyle={[{ paddingBottom: bottom + space.lg }, contentStyle]}>
-            {children}
+            <CloseSurface.Provider value={close}>{children}</CloseSurface.Provider>
           </SurfaceScroll>
         )}
       </Animated.View>
@@ -287,6 +293,81 @@ export function PopOut({ openKey, onClose, title, maxHeight, footer, onDismiss, 
           </Animated.View>
         </Animated.View>
       </View>
+    </Modal>
+  );
+}
+
+/** A swipe this far in any direction closes the corner menu. */
+const MENU_SWIPE = 36;
+
+/**
+ * A small white card that grows out of the top right corner, `top` points down, under what opened
+ * it. Tapping outside or swiping it away closes it. It's a layer over the page, not a screen.
+ */
+export function CornerMenu({ open, onClose, top, onDismiss, children }: {
+  open: boolean;
+  onClose: () => void;
+  top: number;
+  /** Called once it has fully closed; see useAfterClose. */
+  onDismiss?: () => void;
+  children: React.ReactNode;
+}) {
+  const { width, height } = useWindowDimensions();
+  const [progress] = useState(() => new Animated.Value(0));
+  const closing = useRef(false);
+  const start = useRef({ x: 0, y: 0 });
+  const reduce = useReduceMotion();
+  // Its glass comes in once the system has shown it, as in PopOut.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    closing.current = false;
+    progress.setValue(0);
+    timing(progress, 1, motion.menu).start();
+  }, [open, progress]);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    setShown(false);
+    timing(progress, 0, motion.menu * 0.7).start(() => onClose());
+  }, [progress, onClose]);
+  const moved = (e: GestureResponderEvent) => Math.hypot(e.nativeEvent.pageX - start.current.x, e.nativeEvent.pageY - start.current.y);
+  return (
+    <Modal visible={open} transparent animationType="none" onRequestClose={close} onShow={() => setShown(true)} onDismiss={onDismiss}>
+      <Overlay progress={progress} onPress={close} />
+      <Animated.View
+        accessibilityViewIsModal
+        onStartShouldSetResponderCapture={(e) => {
+          start.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+          return false;
+        }}
+        onMoveShouldSetResponderCapture={(e) => moved(e) > SWIPE_SLOP}
+        onResponderRelease={(e) => {
+          if (moved(e) > MENU_SWIPE) close();
+        }}
+        style={{
+          position: 'absolute',
+          top,
+          right: margin,
+          width: width * (2 / 3),
+          minHeight: height / 3,
+          borderRadius: radius.menu,
+          borderWidth: 1,
+          borderColor: palette.border,
+          boxShadow: menuShadow,
+          // Glass doesn't draw under a fading parent; the contents fade on their own.
+          opacity: liquidGlass ? 1 : progress,
+          transformOrigin: 'top right',
+          transform: reduce ? [] : [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] }) }],
+        }}
+      >
+        <View style={[StyleSheet.absoluteFill, { borderRadius: radius.menu, overflow: 'hidden' }]}>
+          <GlassFill corner={radius.menu} tint={palette.menuTint} shown={shown} />
+        </View>
+        <Animated.View style={{ flexGrow: 1, opacity: liquidGlass ? progress : 1 }}>
+          <CloseSurface.Provider value={close}>{children}</CloseSurface.Provider>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   );
 }

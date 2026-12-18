@@ -133,17 +133,13 @@ and opening a group reads at most two weeks of its check-ins (12 people x 14 day
 
 ### Editing a quiet time
 
-The camera and day editor both read the current group copies from the server. Group switches
-start off for a new entry. Friends still see the personal copy. Saving checks for a changed
-audience before writing. After confirmation, removing a group clears its comments, photos,
-copy and reader mark before updating the remaining groups. These are separate operations.
-If a group removal fails, check the current copies before retrying. A prior removal can
-already have succeeded. Each group write reads the copy inside a transaction. An edit
-requires an existing copy, and a new share requires an absent copy. If either changes,
-refresh the switches and explicitly choose any missing groups before sharing again.
-If the personal save already succeeded, both editors retain the prepared photos for
-retry. The camera switches from adding photos to replacing the saved set. A switch-on
-expires once the group copy exists, so another editor's later removal stays in effect.
+Only today's quiet time can be logged, changed or taken back, and saving shares it with every
+group you're in (`saveWithAllGroups`). It reads your memberships and the current group copies
+from the server, then writes your own copy and one per group, adding any that's missing. Each
+group write reads the copy inside a transaction: an edit requires an existing copy, and a new
+share requires an absent one. If a copy changes between the reads, before anything is saved, it
+reads them again once. A group that fails doesn't stop the others; the screen names it and keeps
+the photos, and saving again tries it.
 
 Camera Add shows the retained and new photos together before Log. If another device
 saves the entry in the meantime, it must be reopened. The editor checks before removing
@@ -207,7 +203,7 @@ The rules no longer accept new photos inside a check-in.
 
 ```
 users/{uid}                        name, friend code, username, personal streak, picture,
-                                   favorite verse
+                                   favorite verse (kept, no longer shown or edited)
 users/{uid}/checkins/{day}         your check-in for a day: passages, note, `photoCount` and
                                    `photosPostedAt` (when the newest photos were posted; removed
                                    once they're deleted); you and your friends read it
@@ -251,15 +247,17 @@ A day uses the reader's local calendar and weeks run Sunday through Saturday.
 
 A day is complete for a group when everyone who was in it at the end of that day read. The group
 streak is the complete days in a row up to today, or up to yesterday while today is still open,
-so one person missing a day ends it. Logging yesterday can still complete yesterday. The phone
+so one person missing a day ends it. The app only logs today, so a past day can't change. The phone
 works this out from the day documents (`src/domain/completion.ts`); nothing stores a streak.
 Group stats, from the top of the group page, add up every day since the group started: quiet times logged and complete
 days. Days older than 60 are read once when they're needed, not watched.
 
-- Joining counts from that day. Leaving or being removed stops counting from that day and saves
+- Each member counts from the day they joined, in the ring, "X of N", the who-finished sheet and
+  the streak. A quiet time from before that day doesn't count for the group. Leaving or being removed stops counting from that day and saves
   the join and leave dates to `membershipHistory` in the same write, so past days still expect
   the people who were there. Departures before this existed left no dates.
-- Anyone with a reader mark counts on that day, so joining today and logging yesterday counts.
+- A reader mark from someone who left later that day still counts, and so does one from someone
+  whose dates weren't kept.
 - Groups over 100 members (`ROSTER_LIMIT`) go by how many members they have now, because reading
   every member's dates would use too much of the free plan's daily reads.
 

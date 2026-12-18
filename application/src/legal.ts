@@ -93,7 +93,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
   return {
     slug: 'privacy',
     title: 'Privacy Policy',
-    updated: 'December 17, 2026',
+    updated: 'December 18, 2026',
     intro:
       'Wellspring uses the information below to help you read with friends and groups. It has no ads, no tracking and no analytics. It doesn’t sell your data.',
     sections: [
@@ -115,7 +115,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
         blocks: [
           [
             'Your name, username, picture, favorite verse and streak: people signed in to Wellspring, so friends and groups can find you.',
-            'Your quiet times: you and your friends, and the members of the groups you share them with.',
+            'Your quiet times: you and your friends, and the members of every group you’re in when you log them. Each one is shared with all your groups.',
             'Friends and group members can see new quiet-time photos you share with them for 7 days after you post them. The server then blocks new requests for each expired photo. After the last photo in an entry expires, the app tries to delete the server copies when you use it. Copies can remain longer if you don’t return or cleanup fails.',
             'Photos saved inside entries by earlier test versions can remain visible to people who can read the entry beyond 7 days. Delete the entry to remove those photos.',
             'Group chat, comments and prayer requests: the members of that group.',
@@ -130,6 +130,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
         blocks: [
           'Bible highlights and notes, reminder times, weekly recap and selfie preferences, and your Bible translation choice stay on your iPhone. Reminders are local notifications; Wellspring doesn’t use push notifications. The Home Screen widget reads your streak and your groups’ progress from the app.',
           'Wellspring also tries to save your quiet-time photos on the iPhone you posted from. When it succeeds, you can still see those copies after 7 days. iPhone backups include them. They don’t sync to other devices. Deleting the app without a backup deletes your local copies.',
+          'To show lists and rings quickly, Wellspring keeps small copies of photos you’ve seen on your iPhone. Yours are deleted with the quiet time. Other people’s stop showing after their 7 days, and the app deletes them the next time you open it. Signing out deletes all of them.',
         ],
       },
       {

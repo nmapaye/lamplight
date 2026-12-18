@@ -82,9 +82,9 @@ function HistoryList({ groupId }: { groupId?: string }) {
             <CheckInCard db={db} checkIn={item} groupId={groupId} me={me} today={today} nameOf={nameOf} />
           ) : (
             <Card>
-              {item.passages.length ? <T variant="heading">{formatPassages(item.passages)}</T> : null}
-              {item.note ? <T>{item.note}</T> : null}
               <CheckInPhotos checkIn={item} />
+              {item.passages.length ? <T variant="heading" style={{ marginTop: space.sm }}>{formatPassages(item.passages)}</T> : null}
+              {item.note ? <T>{item.note}</T> : null}
             </Card>
           )}
         </View>

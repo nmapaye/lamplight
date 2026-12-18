@@ -6,7 +6,7 @@ import { SCRIPTURE_EDITIONS, type ScriptureEdition } from './scripture.ts';
 
 export type Prefs = {
   weeklyRecap: boolean;
-  /** The front camera takes a selfie right after each photo. */
+  /** The front camera takes a selfie right after each photo. Archived: see src/features.ts. */
   selfie: boolean;
   /** The translation the Bible reader opens in. */
   translation: ScriptureEdition;

@@ -74,6 +74,28 @@ Each upload needs a higher `ios.buildNumber` in `application/app.json`, then pre
 takes photos.") even though the app never asks for the microphone: the camera library's video
 code is in the binary, and without the string an upload fails Apple's check with ITMS-90683.
 
+## Before uploading build 7
+
+Build 7 is [#31](https://github.com/nmapaye/lamplight/pull/31). The release hold still applies. These
+need Nathan first:
+
+- [ ] **Agree to sharing with every group.** Each quiet time now goes to all your groups. This
+      replaces the per-group switches from #22. If someone turned a group off for today, editing
+      that entry shares it there again.
+- [ ] **Redeploy the website.** The privacy policy in `application/src/legal.ts` now says entries go
+      to all your groups and that small photo copies are kept on the phone. The live page has the
+      old wording until then.
+- [ ] **Update the App Review notes** in App Store Connect from `docs/APPSTORE.md`. The earlier
+      wording told the reviewer to pick a group under Share with, which is gone.
+- [ ] **Raise `ios.buildNumber`** in `application/app.json` from 6 to 7, then prebuild again.
+
+Build 7 was checked in the simulator only. On an iPhone, from TestFlight:
+
+- [ ] Take a photo with the in-app camera and log it. The simulator has no camera, so do this first.
+- [ ] Open the app when everyone in one of your groups has read today. That group's bar on Home
+      fills and turns amber, and doesn't replay when you swipe back from Profile.
+- [ ] Open someone else's entry with a photo, on cellular. Loading time there hasn't been measured.
+
 ## Verify invite links
 
 Deploy the invite site first (BACKEND.md, step 6) and ensure its install button is appropriate

@@ -4,7 +4,7 @@
 // It needs firebase-admin, which is not an app dependency, so it is not part of npm test. From
 // application/ (Java 21 for the emulator):
 //
-//   npx firebase emulators:exec --only firestore --project demo-lamplight \
+//   npx firebase emulators:exec --only firestore --project demo-wellspring \
 //     "npx --yes -p firebase-admin@13 node --test scripts/migrate-members.test.ts"
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,7 +33,7 @@ import { watchDays, type ReadersByDay } from '../src/backend/days.ts';
 import { reactToMessage, watchMessages } from '../src/backend/messages.ts';
 import type { Message } from '../src/backend/types.ts';
 
-const project = 'demo-lamplight-migrate';
+const project = 'demo-wellspring-migrate';
 const script = fileURLToPath(new URL('./migrate-members.mjs', import.meta.url));
 let env: RulesTestEnvironment;
 
@@ -74,7 +74,7 @@ function once<T>(subscribe: (cb: (v: T) => void) => () => void, ok: (v: T) => bo
 before(async () => {
   env = await startEnv(project);
   await env.clearFirestore();
-  // The first build's shape, as lamplight main wrote it.
+  // The groups as the first build wrote them.
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore() as unknown as Firestore;
     const codes = { ann: 'AAAA22', ben: 'BBBB22', cat: 'CCCC22', dan: 'DDDD22', eve: 'EEEE22' } as const;

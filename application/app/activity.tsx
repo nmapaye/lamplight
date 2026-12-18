@@ -148,7 +148,6 @@ export default function Activity() {
                 <T variant="bodyStrong">{nameOf(item.checkIn.uid)}</T>
                 <T variant="caption" color="textSecondary">{relativeDay(item.checkIn.day, today)} · Friend</T>
               </View>
-              {item.checkIn.passages.length ? <Chip label={formatPassages(item.checkIn.passages)} /> : null}
               <IconButton
                 icon="ellipsis"
                 label="Report or block"
@@ -163,8 +162,9 @@ export default function Activity() {
                 }
               />
             </View>
-            {item.checkIn.note ? <T style={{ marginTop: space.md }}>{item.checkIn.note}</T> : null}
             <CheckInPhotos checkIn={item.checkIn} style={{ marginTop: space.md }} />
+            {item.checkIn.passages.length ? <View style={[styles.row, { marginTop: space.md }]}><Chip label={formatPassages(item.checkIn.passages)} /></View> : null}
+            {item.checkIn.note ? <T style={{ marginTop: space.md }}>{item.checkIn.note}</T> : null}
           </Card>
         ),
       )}

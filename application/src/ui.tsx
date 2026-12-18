@@ -26,7 +26,7 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initials } from './domain/groups.ts';
 import { reportScroll } from './onScreen.ts';
-import { cardShadow, glows, margin, motion, palette, radius, sizes, space, typography, type Palette, type TypeVariant } from './theme.ts';
+import { cardShadow, glows, gradients, linearGradient, margin, motion, palette, radius, sizes, space, typography, type Palette, type TypeVariant } from './theme.ts';
 
 export type IconName = SymbolViewProps['name'];
 type Tone = keyof Palette;
@@ -122,6 +122,7 @@ export function Screen({
   padTop = true,
   contentStyle,
   background = true,
+  scrollY,
   onScroll,
   ...rest
 }: {
@@ -131,6 +132,8 @@ export function Screen({
   /** Off when the page draws its own background, like Main under its fixed top bar. */
   background?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
+  /** Follows how far the page is scrolled, for something that fades as you scroll. */
+  scrollY?: Animated.Value;
 } & ScrollViewProps) {
   const insets = useSafeAreaInsets();
   const pad = { paddingTop: padTop ? insets.top + space.md : space.md, paddingBottom: insets.bottom + sizes.tabBar + space.xxl, paddingHorizontal: margin };
@@ -156,9 +159,15 @@ export function Screen({
   return (
     <View style={{ flex: 1 }}>
       {background ? <PageBackground /> : null}
-      <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
-        {children}
-      </ScrollView>
+      {scrollY ? (
+        <Animated.ScrollView {...common} scrollEventThrottle={16} onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true, listener: scrolled })} {...rest}>
+          {children}
+        </Animated.ScrollView>
+      ) : (
+        <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
+          {children}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -470,6 +479,22 @@ export function Row({ leading, title, subtitle, trailing, onPress, accessibility
   );
 }
 
+/** An icon on a small rounded tile, at the start of a card or row. */
+export function IconTile({ icon, tone, size = 40, children }: {
+  icon?: IconName;
+  tone: 'amber' | 'green' | 'sky';
+  size?: number;
+  /** A drawn icon, in place of a system one. */
+  children?: React.ReactNode;
+}) {
+  const fill = tone === 'amber' ? { backgroundColor: palette.dotGold, backgroundImage: linearGradient(gradients.amber) } : { backgroundColor: tone === 'green' ? palette.todayCapsuleFill : palette.skyTint };
+  return (
+    <View style={[{ width: size, height: size, borderRadius: size * 0.3, alignItems: 'center', justifyContent: 'center' }, fill]}>
+      {icon ? <Icon name={icon} size={size * 0.48} color={tone === 'amber' ? 'onAccent' : tone === 'green' ? 'accent' : 'skyText'} /> : children}
+    </View>
+  );
+}
+
 /** The chevron at the end of a row that opens something. */
 export function Chevron() {
   return <Icon name="chevron.right" size={14} color="iconInactive" />;
@@ -504,27 +529,26 @@ export function Segmented<V extends string>({ value, options, onChange }: {
   );
 }
 
-/** A photo from a file on the phone or a data URI. */
-export function Photo({ uri, height = 220 }: { uri: string; height?: number }) {
+/** A photo from a file on the phone or a data URI. `full` loads over it, so there's never a gap. */
+export function Photo({ uri, full, height = 220 }: { uri: string | null; full?: string | null; height?: number }) {
+  const fill = { width: '100%', height: '100%' } as const;
   return (
-    <Image
-      accessibilityLabel="Quiet time photo"
-      source={{ uri }}
-      style={{ width: '100%', height, borderRadius: radius.control }}
-      resizeMode="cover"
-    />
+    <View accessible accessibilityRole="image" accessibilityLabel={uri || full ? 'Quiet time photo' : 'Loading photo'} style={{ width: '100%', height, borderRadius: radius.control, overflow: 'hidden', backgroundColor: palette.track }}>
+      {uri ? <Image source={{ uri }} style={fill} resizeMode="cover" fadeDuration={0} /> : null}
+      {full && full !== uri ? <Image source={{ uri: full }} style={[StyleSheet.absoluteFill, fill]} resizeMode="cover" fadeDuration={0} /> : null}
+    </View>
   );
 }
 
-/** A QT's photos: one fills the width; more sit side by side. */
-export function Photos({ uris, height = 220 }: { uris: readonly string[]; height?: number }) {
+/** A QT's photos: one fills the width; more sit side by side. A null one is still loading. */
+export function Photos({ uris, full, height = 220 }: { uris: readonly (string | null)[]; full?: readonly (string | null)[]; height?: number }) {
   if (uris.length === 0) return null;
-  if (uris.length === 1) return <Photo uri={uris[0]} height={height} />;
+  if (uris.length === 1) return <Photo uri={uris[0]} full={full?.[0]} height={height} />;
   return (
     <View style={{ flexDirection: 'row', gap: space.xs }}>
       {uris.map((uri, i) => (
         <View key={i} style={{ flex: 1 }}>
-          <Photo uri={uri} height={Math.round(height * 0.75)} />
+          <Photo uri={uri} full={full?.[i]} height={Math.round(height * 0.75)} />
         </View>
       ))}
     </View>

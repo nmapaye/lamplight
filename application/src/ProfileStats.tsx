@@ -1,24 +1,25 @@
-// Your own profile's numbers: lifetime totals, your reading through the Bible, and a weekly report.
+// Your own profile's numbers: lifetime totals, this month's insights, a weekly report, and your
+// reading through the Bible.
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { countMyCheckIns, refreshMyStreak } from './backend/checkins.ts';
-import { parseDayKey } from './domain/dates.ts';
-import { weeklyReport } from './domain/insights.ts';
+import { monthOf } from './domain/dates.ts';
+import { monthInsights, weeklyReport } from './domain/insights.ts';
 import { BOOKS } from './domain/passages.ts';
 import { readingTotals } from './domain/reading.ts';
 import { liveStreak } from './domain/streaks.ts';
 import { ProgressBar, Stat } from './progress.tsx';
 import { useReady } from './session.tsx';
-import { palette, radius, space } from './theme.ts';
-import { Card, CardTitle, T, styles } from './ui.tsx';
+import { space } from './theme.ts';
+import { Card, CardTitle, Chip, T, styles } from './ui.tsx';
+import { WeeklyReport } from './WeeklyReport.tsx';
 
 /** Weeks in the report. Your last 60 days of QTs are already on the phone, which covers them. */
 const WEEKS = 8;
-const BAR_HEIGHT = 96;
 
 export function ProfileStats() {
-  const { db, me, profile, today, myCheckIns, myStats } = useReady();
+  const { db, me, profile, today, myCheckIns, checkInsReady, myStats } = useReady();
   const [total, setTotal] = useState<number | null>(null);
 
   // Counted again each time the page opens, so a new QT shows.
@@ -39,7 +40,7 @@ export function ProfileStats() {
   const longest = Math.max(myStats?.longestStreak ?? 0, current);
   const reading = readingTotals(myStats?.chapters ?? new Set());
   const report = weeklyReport(myCheckIns.map((c) => c.day), today, WEEKS);
-  const label = (day: string) => parseDayKey(day).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
+  const insights = monthInsights(myCheckIns, monthOf(today));
 
   return (
     <>
@@ -53,32 +54,28 @@ export function ProfileStats() {
       </Card>
 
       <Card>
+        <CardTitle>Insights</CardTitle>
+        <T variant="label">This month</T>
+        <View style={[styles.row, { alignItems: 'baseline', gap: space.sm }]}>
+          <T variant="number">{insights.days}</T>
+          <T color="textSecondary">{insights.days === 1 ? 'day read' : 'days read'}</T>
+        </View>
+        {insights.books.length ? (
+          <View style={[styles.row, { flexWrap: 'wrap', gap: space.xs, marginTop: space.md }]}>
+            {insights.books.map((b) => <Chip key={b.book} label={b.book} />)}
+          </View>
+        ) : null}
+      </Card>
+
+      <WeeklyReport weeks={report} ready={checkInsReady} />
+
+      <Card>
         <CardTitle>Reading</CardTitle>
         <View style={styles.row}>
           <Stat value={`${reading.books}`} label={`of ${BOOKS.length} books`} />
           <Stat value={String(reading.chapters)} label={reading.chapters === 1 ? 'chapter read' : 'chapters read'} />
         </View>
         <ProgressBar share={reading.share} style={{ marginTop: space.lg }} />
-      </Card>
-
-      <Card>
-        <CardTitle>Weekly report</CardTitle>
-        <View style={[styles.row, { alignItems: 'flex-end', gap: space.sm }]}>
-          {report.map((w, i) => {
-            const current = i === report.length - 1;
-            return (
-              <View key={w.start} style={{ flex: 1, alignItems: 'center', gap: space.xs }} accessible accessibilityLabel={`Week of ${label(w.start)}: ${w.days} of 7 days`}>
-                <T variant="caption" color="textSecondary">{w.days}</T>
-                <View style={{ width: '100%', height: BAR_HEIGHT, justifyContent: 'flex-end', backgroundColor: palette.track, borderRadius: radius.bar, overflow: 'hidden' }}>
-                  <View style={{ height: `${Math.round((w.days / 7) * 100)}%`, borderRadius: radius.bar, backgroundColor: current ? palette.completeSoft : palette.complete }} />
-                </View>
-                <T variant="caption" color="textSecondary" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-                  {label(w.start)}
-                </T>
-              </View>
-            );
-          })}
-        </View>
       </Card>
     </>
   );

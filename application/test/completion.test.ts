@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { completeDays, groupDayCompletion, groupDayMissed, groupStreak, groupTotals, groupWeekPopulation, myDayMissed, partDotTone, type MembershipPeriod } from '../src/domain/completion.ts';
+import { completeDays, completionKey, groupDayCompletion, groupDayMissed, groupStreak, groupTotals, groupWeekPopulation, joinPoints, myDayMissed, partDotTone, type MembershipPeriod } from '../src/domain/completion.ts';
 
 const members: MembershipPeriod[] = [
   { uid: 'me', joined: '2026-12-06', left: null },
@@ -14,13 +14,43 @@ test('the group denominator follows dates, not the current member count', () => 
   assert.equal(groupDayCompletion(later, ['me', 'new'], '2026-12-10', 'me').share, 1);
 });
 
-test('logging yesterday after joining today counts you on both days', () => {
-  const founder = [{ uid: 'me', joined: '2026-12-15', left: null }];
-  const yesterday = groupDayCompletion(founder, ['me'], '2026-12-14', 'me');
-  assert.deepEqual([yesterday.total, yesterday.share, yesterday.mine], [1, 1, true]);
-  const joiner = [{ uid: 'owner', joined: '2026-12-01', left: null }, ...founder];
-  assert.equal(groupDayCompletion(joiner, ['me'], '2026-12-14', 'me').share, 0.5);
-  assert.equal(groupDayCompletion(joiner, [], '2026-12-14', 'me').total, 1);
+test('each member counts from the day they joined', () => {
+  const joiner: MembershipPeriod[] = [{ uid: 'owner', joined: '2026-12-01', left: null }, { uid: 'me', joined: '2026-12-15', left: null }];
+  // Before joining you aren't expected, and a quiet time from then doesn't count for the group.
+  const before = groupDayCompletion(joiner, ['me'], '2026-12-14', 'me');
+  assert.deepEqual([before.readers, before.total, before.share, before.mine], [[], 1, 0, false]);
+  assert.equal(groupDayCompletion(joiner, ['owner', 'me'], '2026-12-14', 'me').share, 1);
+  // From that day you are.
+  assert.equal(groupDayCompletion(joiner, ['owner'], '2026-12-15', 'me').share, 0.5);
+  assert.equal(groupDayCompletion(joiner, ['owner', 'me'], '2026-12-15', 'me').share, 1);
+  // Someone back after leaving counts in both stays, and one whose dates weren't kept still counts.
+  const back: MembershipPeriod[] = [{ uid: 'me', joined: '2026-12-01', left: '2026-12-05' }, { uid: 'me', joined: '2026-12-15', left: null }];
+  assert.equal(groupDayCompletion(back, ['me'], '2026-12-03', 'me').share, 1);
+  assert.equal(groupDayCompletion(joiner, ['unknown'], '2026-12-14', 'me').total, 2);
+});
+
+test('a group’s card changes when its share does, even if the numbers on it don’t', () => {
+  // Everyone has read and the member count is still loading: "2 of 2", with nothing complete yet.
+  const loading = groupDayCompletion(null, ['a', 'b'], '2026-12-08', 'a');
+  const loaded = groupDayCompletion(null, ['a', 'b'], '2026-12-08', 'a', 2);
+  assert.deepEqual([loading.total, loading.share, loaded.total, loaded.share], [2, 0, 2, 1]);
+  assert.notEqual(completionKey(loading), completionKey(loaded));
+});
+
+test('join points are the days people joined after the group was made', () => {
+  const periods: MembershipPeriod[] = [
+    { uid: 'owner', joined: '2026-12-01', left: null },
+    { uid: 'a', joined: '2026-12-12', left: null },
+    { uid: 'b', joined: '2026-12-04', left: '2026-12-09' },
+    { uid: 'c', joined: '2026-12-12', left: null },
+    { uid: 'later', joined: '2027-01-02', left: null },
+    { uid: 'unknown', joined: null, left: null },
+  ];
+  assert.deepEqual(joinPoints(periods, '2026-12-01', '2026-12-01', '2026-12-31'), [
+    { day: '2026-12-04', uids: ['b'] },
+    { day: '2026-12-12', uids: ['a', 'c'] },
+  ]);
+  assert.deepEqual(joinPoints(null, '2026-12-01', '2026-12-01', '2026-12-31'), []);
 });
 
 test('a week counts its members and anyone who read, each once', () => {
@@ -57,7 +87,7 @@ test('the group streak only counts days everyone read', () => {
   // Today is open until it's over, and counts once the last person reads.
   assert.equal(streak({ ...days, '2026-12-09': ['a', 'b'] }), 2);
   assert.equal(streak({ ...days, '2026-12-09': all }), 3);
-  // One person missing yesterday ends it, until they log yesterday.
+  // One person missing yesterday ends it.
   assert.equal(streak({ ...days, '2026-12-08': ['a', 'b'] }), 0);
   assert.equal(streak({ ...days, '2026-12-08': ['a', 'b'], '2026-12-09': all }), 1);
   // Many readers never make up for one who didn't.

@@ -1,4 +1,4 @@
-// The Insights section on Main and the weekly report on your profile, from your check-ins.
+// The Insights and weekly report cards on your profile, from your check-ins.
 import { addDays, weekOf, type DayKey, type MonthKey } from './dates.ts';
 import { BOOKS, type Passage } from './passages.ts';
 

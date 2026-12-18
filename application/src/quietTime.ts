@@ -4,9 +4,9 @@ import { useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import type { Firestore } from 'firebase/firestore';
-import { readPhotosForEdit, photosShared, saveWithSharing, undoCheckIn, type Sharing } from './backend/checkins.ts';
+import { readPhotosForEdit, photosShared, saveWithAllGroups, undoCheckIn } from './backend/checkins.ts';
 import { AppError, type CheckIn, type Group } from './backend/types.ts';
-import type { DayKey } from './domain/dates.ts';
+import { dayKey, type DayKey } from './domain/dates.ts';
 import { namesSentence } from './domain/groups.ts';
 import type { Passage } from './domain/passages.ts';
 import type { Streak } from './domain/streaks.ts';
@@ -42,13 +42,12 @@ export type Logged = {
   streak: Streak | null;
   /** The groups that didn't get it. */
   missed: string[];
-  sharingChanged?: boolean;
   /** Retry against the saved personal slots, including new and reordered images. */
   photos: EditPhoto[];
 };
 
 /**
- * Logs or edits your quiet time for a day and updates the selected groups. Its photos go on this
+ * Logs or edits today's quiet time and shares it with all your groups. Its photos go on this
  * phone as soon as your own copy is saved, before the groups, so a group that fails can't leave
  * them only on the server.
  */
@@ -56,12 +55,13 @@ export async function logQuietTime(
   db: Firestore,
   me: string,
   entry: { day: DayKey; passages: Passage[]; note: string | null; photos: readonly EditPhoto[]; addingTo?: CheckIn | null },
-  sharing: Sharing,
 ): Promise<Logged> {
+  // The day can turn while the screen is open.
+  if (entry.day !== dayKey()) throw new AppError('It’s a new day now. Only today’s quiet time can be logged or changed.');
   const photos = await Promise.all(
     entry.photos.map(async (p) => ({ base64: await base64Of(p.uri), ...(p.slot === undefined ? {} : { slot: p.slot }) })),
   );
-  const result = await saveWithSharing(db, me, { ...entry, photos }, sharing, () =>
+  const result = await saveWithAllGroups(db, me, { ...entry, photos }, () =>
     // The quiet time is saved by now; a phone that can't store the files only misses your copy.
     keepOnPhone(me, entry.day, photos.map((p) => p.base64)).catch(() => undefined),
   );
@@ -73,12 +73,7 @@ export async function logQuietTime(
 }
 
 /** After logging, names the groups that didn't get your quiet time, if any. */
-export function tellMissed({ missed, sharingChanged }: Logged, groups: readonly Pick<Group, 'id' | 'name'>[]) {
-  // Both editors have now kept the saved photos for retry. Refresh the switches
-  // through the same conflict handler as a change detected before saving.
-  if (sharingChanged) {
-    throw new AppError('Your quiet time was saved. Sharing changed. Check the group switches before trying again.', 'sharing-changed');
-  }
+export function tellMissed({ missed }: Logged, groups: readonly Pick<Group, 'id' | 'name'>[]) {
   if (missed.length === 0) return;
   const names = missed.map((gid) => groups.find((g) => g.id === gid)?.name ?? 'a group');
   Alert.alert(`Not shared with ${namesSentence(names, 3)}`, 'Your quiet time is saved. Try again to share it there.');

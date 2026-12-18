@@ -1,7 +1,7 @@
 // A group: its week, members, calendar and history. Stats, notes, chat, prayers and settings open
 // from the top.
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Animated, Pressable, ScrollView, View } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { DocumentSnapshot } from 'firebase/firestore';
 import { act } from '../../../src/act.ts';
@@ -11,14 +11,16 @@ import type { CheckIn, JoinRequest, Member } from '../../../src/backend/types.ts
 import { CheckInCard } from '../../../src/components.tsx';
 import { DaySheet, type PickedDay } from '../../../src/DaySheet.tsx';
 import { GroupCalendar, GroupWeek } from '../../../src/GroupDays.tsx';
-import type { GroupDayCompletion } from '../../../src/domain/completion.ts';
+import { groupDayCompletion, type GroupDayCompletion } from '../../../src/domain/completion.ts';
 import { dayKey, weekOf } from '../../../src/domain/dates.ts';
 import { canManage } from '../../../src/domain/groups.ts';
+import { hasPlayed, recordPlayed } from '../../../src/domain/shown.ts';
 import { GroupStats } from '../../../src/GroupStats.tsx';
+import { timing, useInView, useReduceMotion } from '../../../src/motion.ts';
 import { GroupAvatar, StatusAvatar, Streak } from '../../../src/progress.tsx';
 import { useGroupToday, useReady } from '../../../src/session.tsx';
 import { PopOut, useAfterClose } from '../../../src/sheets.tsx';
-import { palette, radius, sizes, space } from '../../../src/theme.ts';
+import { motion, palette, radius, sizes, space, typography } from '../../../src/theme.ts';
 import { Button, Card, CardTitle, Icon, IconButton, Screen, SectionTitle, T, styles } from '../../../src/ui.tsx';
 
 const PREVIEW = 11;
@@ -26,6 +28,22 @@ const PREVIEW = 11;
 /** Sizes for the members row: a face with a first name under it. */
 const FACE = 40;
 const FACE_SLOT = 60;
+/** How far to the left a member starts. */
+const FACE_FROM = 46;
+
+/**
+ * One place in the members row. The first time the row shows after the app opens, members slide in
+ * from the left one after another, then Add pops in; after that they're simply there.
+ */
+function SlideIn({ play, index, pop, children }: { play: boolean; index: number; pop?: boolean; children: React.ReactNode }) {
+  const [shown] = useState(() => new Animated.Value(play ? 0 : 1));
+  useEffect(() => {
+    if (!play) return;
+    timing(shown, 1, pop ? motion.memberAdd : motion.member, { delay: index * motion.memberStagger + (pop ? motion.member - motion.memberStagger : 0) }).start();
+  }, [play, index, pop, shown]);
+  const transform = pop ? [{ scale: shown }] : [{ translateX: shown.interpolate({ inputRange: [0, 1], outputRange: [-FACE_FROM, 0] }) }];
+  return <Animated.View style={{ opacity: shown, transform }}>{children}</Animated.View>;
+}
 
 function AddMemberTile({ groupId }: { groupId: string }) {
   return (
@@ -57,7 +75,10 @@ function AddMemberTile({ groupId }: { groupId: string }) {
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, me, groups, today, blocked, nameOf, photoOf, myCheckIns, loadProfiles, rememberNames, refreshCounts } = useReady();
-  const { days, readers, count, streak } = useGroupToday(id ?? '');
+  const { days, count, periods, streak } = useGroupToday(id ?? '');
+  // Members who read today, counted from the day they joined, and whether that's everyone.
+  const todays = groupDayCompletion(periods, days[today] ?? [], today, me, count);
+  const readers = days[today] ?? [];
   const group = groups.find((g) => g.id === id);
   const [feed, setFeed] = useState<CheckIn[]>([]);
   const [older, setOlder] = useState<CheckIn[]>([]);
@@ -105,6 +126,17 @@ export default function GroupScreen() {
         .catch(() => undefined);
     }, [db, id, refreshCounts, rememberNames, setPreview]),
   );
+
+  // Once the members are in and the page is in front, the row plays, unless it has before.
+  const inView = useInView();
+  const reduce = useReduceMotion();
+  const rowId = `members:${id}`;
+  const [row, setRow] = useState<'waiting' | 'play' | 'still'>(() => (hasPlayed(rowId) ? 'still' : 'waiting'));
+  const rowReady = inView && preview.length > 0;
+  if (row === 'waiting' && rowReady) setRow(reduce ? 'still' : 'play');
+  useEffect(() => {
+    if (row !== 'waiting') recordPlayed(rowId);
+  }, [row, rowId]);
 
   if (!group) {
     return (
@@ -181,21 +213,29 @@ export default function GroupScreen() {
         {count === null ? 'Members' : `Members · ${count}`}
       </SectionTitle>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
-        {preview.map((m) => (
-          <Pressable
-            key={m.uid}
-            accessibilityRole="button"
-            accessibilityLabel={m.uid === me ? 'You' : m.name}
-            onPress={() => router.push(`/person/${m.uid}`)}
-            style={({ pressed }) => [{ width: FACE_SLOT, alignItems: 'center' }, pressed && styles.pressed]}
-          >
-            <StatusAvatar name={m.name} size={FACE} photo={photoOf(m.uid)} done={readers.includes(m.uid)} />
-            <T variant="caption" numberOfLines={1} style={{ marginTop: space.xs, maxWidth: FACE_SLOT }}>
-              {m.uid === me ? 'You' : m.name.split(/\s+/)[0]}
-            </T>
-          </Pressable>
-        ))}
-        <AddMemberTile groupId={group.id} />
+        {row === 'waiting' ? <View style={{ height: FACE + 2 * (sizes.ring + sizes.ringGap) + space.xs + typography.caption.lineHeight }} /> : (
+          <>
+            {preview.map((m, i) => {
+              const read = todays.readers.includes(m.uid);
+              return (
+                <SlideIn key={m.uid} play={row === 'play'} index={i}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={m.uid === me ? 'You' : m.name}
+                    onPress={() => router.push(`/person/${m.uid}`)}
+                    style={({ pressed }) => [{ width: FACE_SLOT, alignItems: 'center' }, pressed && styles.pressed]}
+                  >
+                    <StatusAvatar name={m.name} size={FACE} photo={photoOf(m.uid)} done={read} tone={todays.share === 1 ? 'gold' : read ? 'green' : 'gray'} />
+                    <T variant="caption" numberOfLines={1} style={{ marginTop: space.xs, maxWidth: FACE_SLOT }}>
+                      {m.uid === me ? 'You' : m.name.split(/\s+/)[0]}
+                    </T>
+                  </Pressable>
+                </SlideIn>
+              );
+            })}
+            <SlideIn key={`add-${row}`} play={row === 'play'} index={preview.length} pop><AddMemberTile groupId={group.id} /></SlideIn>
+          </>
+        )}
       </ScrollView>
       {admin && requests.length > 0 ? (
         <Card onPress={() => router.push(`/group/${group.id}/members`)}>

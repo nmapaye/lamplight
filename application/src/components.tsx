@@ -8,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { countCommentsBy, react } from './backend/checkins.ts';
 import type { MyGroup } from './backend/groups.ts';
 import { REACTIONS, type CheckIn } from './backend/types.ts';
-import { groupDayCompletion } from './domain/completion.ts';
+import { completionKey, groupDayCompletion } from './domain/completion.ts';
 import { relativeDay, type DayKey } from './domain/dates.ts';
 import { formatPassage, type Passage } from './domain/passages.ts';
 import { act } from './act.ts';
@@ -72,10 +72,10 @@ export function GroupCard({ group, onPress, trailing }: {
   trailing?: React.ReactNode;
 }) {
   const { me, today } = useReady();
-  const { readers, count, periods, streak } = useGroupToday(group.id);
+  const { readers, count, periods, streak, ready } = useGroupToday(group.id);
   const live = groupDayCompletion(periods, readers, today, me, count);
   // Out of view the card holds what it showed; after you log, it moves a moment after your ring.
-  const progress = useHeld(live, (p) => `${p.readers.length}/${p.total}/${p.mine}`);
+  const progress = useHeld(live, completionKey);
   const accessibilityLabel = `Open ${group.name}. ${streak}-day group streak. ${readersLine(progress.readers.length, progress.total)}. ${progress.mine ? 'You did your part.' : 'You haven’t logged for this group.'}`;
   return (
     <Card fill={completion.groupCardFill} style={{ marginTop: space.sm, paddingVertical: completion.groupCardPaddingY, paddingHorizontal: completion.groupCardPaddingX }}>
@@ -96,7 +96,7 @@ export function GroupCard({ group, onPress, trailing }: {
                 <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{group.name}</T>
                 <ChangingText text={`${progress.readers.length} of ${progress.total}`} variant="caption" color="textSecondary" style={{ fontSize: completion.dayText }} />
               </View>
-              <GroupProgressBar share={progress.share} mine={progress.mine} />
+              <GroupProgressBar id={`bar:${group.id}`} share={progress.share} mine={progress.mine} ready={ready && completionKey(progress) === completionKey(live)} />
             </View>
           </View>
         </Pressable>
@@ -218,9 +218,9 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
             </T>
           </View>
         </View>
+        <CheckInPhotos checkIn={checkIn} full={!showComments} style={{ marginTop: space.md }} />
         {checkIn.passages.length ? <View style={{ marginTop: space.md }}><PassagePills passages={checkIn.passages} /></View> : null}
         {checkIn.note ? <T style={{ marginTop: space.md }}>{checkIn.note}</T> : null}
-        <CheckInPhotos checkIn={checkIn} style={{ marginTop: space.md }} />
       </Pressable>
       <View style={{ marginTop: space.md }}>
         <ReactionBar db={db} checkIn={checkIn} groupId={groupId} me={me} />

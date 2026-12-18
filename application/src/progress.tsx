@@ -6,25 +6,31 @@ import type { CheckIn } from './backend/types.ts';
 import { partDotTone } from './domain/completion.ts';
 import { shortWeekday, parseDayKey } from './domain/dates.ts';
 import { groupColorIndex } from './domain/groups.ts';
-import { staggerDelay, timing, useReduceMotion, useVisit } from './motion.ts';
+import { hasPlayed, lastShown, nextMove, recordPlayed, recordShown } from './domain/shown.ts';
+import { staggerDelay, timing, useInView, useReduceMotion } from './motion.ts';
 import { useRingPhoto } from './ringPhotos.ts';
 import { Avatar, Icon, T, styles } from './ui.tsx';
-import { completion, futureOpacity, gradients, groupColors, linearGradient, motion, palette, radius, sizes, space } from './theme.ts';
+import { completion, futureOpacity, gradients, groupColors, linearGradient, marks, motion, palette, radius, sizes, space } from './theme.ts';
 
 const clamp = (share: number) => Math.max(0, Math.min(1, share));
 
-/** A face's ring describes today's status, with a page-colored gap inside. */
-export function StatusAvatar({ name, photo, done, size = 40 }: {
+/**
+ * A face's ring describes today's status, with a page-colored gap inside: gray until they've read,
+ * then gold. In a group's members, `tone` makes it green until everyone has read.
+ */
+export function StatusAvatar({ name, photo, done, tone = done ? 'gold' : 'gray', size = 40 }: {
   name: string;
   photo?: string | null;
   done: boolean;
+  tone?: 'gray' | 'green' | 'gold';
   size?: number;
 }) {
+  const ring = tone === 'gold' ? palette.dotGold : tone === 'green' ? palette.dotGreen : palette.statusGray;
   return (
     <View
       accessible
       accessibilityLabel={`${name}, ${done ? 'done' : 'not done'}`}
-      style={{ padding: sizes.ring, borderRadius: radius.round, backgroundColor: done ? palette.dotGold : palette.statusGray, backgroundImage: done ? linearGradient(gradients.amber) : undefined }}
+      style={{ padding: sizes.ring, borderRadius: radius.round, backgroundColor: ring, backgroundImage: tone === 'gold' ? linearGradient(gradients.amber) : undefined }}
     >
       <View style={{ padding: sizes.ringGap, borderRadius: radius.round, backgroundColor: palette.background }}>
         <Avatar name={name} size={size} photo={photo} />
@@ -117,103 +123,106 @@ function MovingDot({ mine, size, appear, gold }: { mine: boolean; size: number; 
   );
 }
 
-/** A value's animations: what it last showed, and whether it has shown anything yet. */
-type Shown = { visit: number | null; value: number; mine: boolean | undefined; ever: boolean; dotIn: boolean };
+const keyOf = (value: number, mine: boolean | undefined) => `${value}:${mine}`;
 
 /**
- * Moves a ring or bar to `target`: drawing in from empty at each visit to the screen (after
- * `delay`), and from where it was when the value changes. Closing to full fades amber in, and
- * when that just happened (not on arriving at a full one) the glow swells once.
+ * Moves the ring or bar `id` to `target`: drawing in from empty the first time it shows after the
+ * app opens (after `delay`), then only when the value changes, from where it was. On a rebuilt or
+ * reopened screen it's fully formed from the first frame. Until `ready`, while its value is still
+ * loading, nothing shows and nothing counts as shown. Reaching full fades amber in, and when that
+ * just happened the glow swells once.
  */
-function useProgressMotion({ target, mine, delay, still }: { target: number; mine: boolean | undefined; delay: number; still: boolean }) {
-  const visit = useVisit();
+function useProgressMotion({ id, target, mine, delay, still, ready }: {
+  id: string;
+  target: number;
+  mine: boolean | undefined;
+  delay: number;
+  still: boolean;
+  ready: boolean;
+}) {
+  const inView = useInView();
   const reduce = useReduceMotion();
-  const [progress] = useState(() => new Animated.Value(0)); // JS-driven: SVG strokes and widths
-  const [amberArc] = useState(() => new Animated.Value(target === 1 ? 1 : 0)); // JS-driven, in SVG
-  const [amber] = useState(() => new Animated.Value(0));
+  const [start] = useState(() => lastShown(id));
+  const startsFull = start?.value === 1 && !still ? 1 : 0;
+  const [progress] = useState(() => new Animated.Value(start && !still ? start.value : 0)); // JS-driven: SVG strokes and widths
+  const [amberArc] = useState(() => new Animated.Value(startsFull)); // JS-driven, in SVG
+  const [amber] = useState(() => new Animated.Value(startsFull));
   const [swell] = useState(() => new Animated.Value(0));
-  const [dot] = useState(() => new Animated.Value(0));
-  const [gold] = useState(() => new Animated.Value(0));
-  const key = `${visit}:${target}:${mine}`;
-  const [settledKey, setSettledKey] = useState<string | null>(null);
-  const shown = useRef<Shown>({ visit: null, value: 0, mine, ever: false, dotIn: false });
+  const [dot] = useState(() => new Animated.Value(start ? 1 : 0));
+  const [gold] = useState(() => new Animated.Value(startsFull && start?.mine ? 1 : 0));
+  const key = keyOf(target, mine);
+  const [settledKey, setSettledKey] = useState(start ? keyOf(start.value, start.mine) : null);
+  // What this one shows or is moving to, which can be behind another drawing of the same ring.
+  const heading = useRef(start ? keyOf(start.value, start.mine) : null);
   const running = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
-    // Out of view, everything holds until the next visit.
-    if (visit === null) return;
-    const before = shown.current;
-    const fresh = before.visit !== visit;
-    // Reduce Motion turning on mid-animation still snaps everything to where it ends.
-    if (!fresh && before.value === target && before.mine === mine && !reduce) return;
-    running.current?.stop();
-    // A dot whose scale-in was cut short by a newer value still needs it.
-    const dotIn = fresh || before.mine !== mine || !before.dotIn;
-    shown.current = { visit, value: target, mine, ever: true, dotIn: !dotIn };
+    if (still) return;
+    if (!inView || !ready) return;
+    const now = { value: target, mine };
     const full = target === 1;
     const goldTone = full && mine === true ? 1 : 0;
-    if (reduce || still) {
-      progress.setValue(still ? 0 : target);
+    const move = nextMove(lastShown(id), now);
+    if (move.kind === 'still' && heading.current === key && !reduce) return;
+    recordShown(id, now);
+    heading.current = key;
+    running.current?.stop();
+    if (reduce || move.kind === 'still') {
+      progress.setValue(target);
       amberArc.setValue(full ? 1 : 0);
-      amber.setValue(full && !still ? 1 : 0);
+      amber.setValue(full ? 1 : 0);
       swell.setValue(0);
       dot.setValue(1);
       gold.setValue(goldTone);
-      shown.current.dotIn = true;
-      return;
+      const frame = requestAnimationFrame(() => setSettledKey(key));
+      return () => cancelAnimationFrame(frame);
     }
-    // A value that reached full while you watched, or while you were away, swells; one that was
-    // already full when the screen first showed it doesn't.
-    const justClosed = full && before.ever && before.value < 1;
-    const from = fresh ? 0 : before.value;
-    progress.setValue(from);
-    amberArc.setValue(full && !justClosed ? 1 : 0);
-    if (fresh) {
-      amber.setValue(0);
-      gold.setValue(0);
-    }
-    if (dotIn) dot.setValue(0);
-    const wait = fresh ? delay : 0;
+    // From where it is now, which is short of its last value if that move was cut off.
+    let from = 0;
+    progress.stopAnimation((value) => {
+      from = value;
+    });
+    amberArc.setValue(full && !move.swell ? 1 : 0);
+    if (move.dot) dot.setValue(0);
+    const wait = from === 0 ? delay : 0;
     const steps: Animated.CompositeAnimation[] = [
       Animated.parallel([
         timing(progress, target, motion.draw, { delay: wait, native: false }),
         ...(full ? [] : [timing(amber, 0, motion.fade, { delay: wait }), timing(gold, 0, motion.dotTone, { delay: wait })]),
       ]),
     ];
+    // Set again even when the dot isn't new: a move cut off earlier may have left it part way.
     if (full) {
-      steps.push(Animated.parallel([
-        timing(amber, 1, motion.amber),
-        timing(gold, goldTone, motion.dotTone),
-        ...(dotIn ? [timing(dot, 1, motion.dot)] : []),
-      ]));
-      if (justClosed) {
-        steps.push(Animated.sequence([
-          timing(swell, 1, motion.swell * 0.4),
-          timing(swell, 0, motion.swell * 0.6),
-        ]));
+      steps.push(Animated.parallel([timing(amber, 1, motion.amber), timing(gold, goldTone, motion.dotTone), timing(dot, 1, motion.dot)]));
+      if (move.swell) {
+        steps.push(Animated.sequence([timing(swell, 1, motion.swell * 0.4), timing(swell, 0, motion.swell * 0.6)]));
       }
-    } else if (dotIn) {
+    } else {
       steps.push(timing(dot, 1, motion.dot));
     }
     const run = Animated.sequence(steps);
     running.current = run;
-    const done = `${visit}:${target}:${mine}`;
     run.start(({ finished }) => {
-      if (!finished) return;
-      shown.current.dotIn = true;
-      setSettledKey(done);
+      if (finished) setSettledKey(key);
     });
-  }, [visit, target, mine, reduce, still, delay, progress, amberArc, amber, swell, dot, gold]);
+  }, [id, key, target, mine, inView, ready, reduce, still, delay, progress, amberArc, amber, swell, dot, gold]);
 
   useEffect(() => () => running.current?.stop(), []);
 
-  return { progress, amberArc, amber, swell, dot, gold, settled: settledKey === key || reduce || still, reduce, inView: visit !== null };
+  return { progress, amberArc, amber, swell, dot, gold, settled: settledKey === key || reduce || still };
 }
 
-export function GroupProgressBar({ share, mine }: { share: number; mine: boolean }) {
+export function GroupProgressBar({ id, share, mine, ready }: {
+  /** Which bar this is, so it plays once each time the app is opened. */
+  id: string;
+  share: number;
+  mine: boolean;
+  /** Whether the group's readers and members have loaded. */
+  ready: boolean;
+}) {
   const amount = clamp(share);
   const full = amount === 1;
-  const { progress, amber, swell, dot, gold } = useProgressMotion({ target: amount, mine, delay: 0, still: false });
+  const { progress, amber, swell, dot, gold } = useProgressMotion({ id, target: amount, mine, delay: 0, still: false, ready });
   const width = progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
   const fill = { position: 'absolute' as const, top: 0, bottom: 0, left: 0, width, borderRadius: radius.round };
   return (
@@ -266,8 +275,12 @@ export type RingPhoto = { db: Firestore; checkIn: CheckIn };
  * darker so it shows on the Today capsule. Future: the track, faded. A group ring has your
  * contribution dot in its center; your own done days show their first photo there instead.
  */
-export function DayRing({ share, mine, size, today = false, future = false, missed = false, photo, index = 0 }: {
+export function DayRing({ id: ringId, share, ready = true, mine, size, today = false, future = false, missed = false, photo, index = 0 }: {
+  /** Which ring this is, so it plays once each time the app is opened. */
+  id: string;
   share: number;
+  /** Off while what the ring shows is still loading. */
+  ready?: boolean;
   mine?: boolean;
   size: number;
   today?: boolean;
@@ -283,7 +296,7 @@ export function DayRing({ share, mine, size, today = false, future = false, miss
   const full = amount === 1;
   const isMissed = missed && !future && amount === 0;
   const still = future || isMissed;
-  const { progress, amberArc, amber, swell, dot, gold, settled, reduce, inView } = useProgressMotion({ target: amount, mine, delay: staggerDelay(index), still });
+  const { progress, amberArc, amber, swell, dot, gold, settled } = useProgressMotion({ id: ringId, target: amount, mine, delay: staggerDelay(index), still, ready });
 
   const center = size / 2;
   const arcRadius = size * completion.ringRadius;
@@ -309,18 +322,20 @@ export function DayRing({ share, mine, size, today = false, future = false, miss
   const shows = progress.interpolate({ inputRange: [0, 0.005, 1], outputRange: [0, 1, 1] });
 
   const photoSize = Math.max(0, 2 * (arcRadius - strokeWidth / 2 - completion.photoInset));
+  const reduce = useReduceMotion();
   const thumb = useRingPhoto(photo?.db ?? null, full && mine === undefined ? photo?.checkIn : null, photoSize);
-  const photoIn = useState(() => new Animated.Value(0))[0];
+  const photoId = `${ringId}:photo`;
+  const [photoIn] = useState(() => new Animated.Value(hasPlayed(photoId) ? 1 : 0));
   useEffect(() => {
-    // Leaving the screen keeps the photo as it is; the next visit draws the ring, then fades it in.
-    if (!inView) return;
-    if (!thumb || !settled) {
-      photoIn.setValue(0);
+    if (!thumb) return;
+    if (hasPlayed(photoId)) {
+      photoIn.setValue(1);
       return;
     }
-    if (reduce) photoIn.setValue(1);
-    else timing(photoIn, 1, motion.photo).start();
-  }, [thumb, settled, reduce, inView, photoIn]);
+    if (!settled) return;
+    recordPlayed(photoId);
+    timing(photoIn, 1, reduce ? 0 : motion.photo).start();
+  }, [thumb, settled, reduce, photoId, photoIn]);
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', opacity: future ? futureOpacity : 1 }}>
@@ -383,7 +398,7 @@ export function DayRing({ share, mine, size, today = false, future = false, miss
           style={{ position: 'absolute', width: photoSize, height: photoSize, borderRadius: photoSize / 2, opacity: photoIn }}
         />
       ) : null}
-      {!future && mine !== undefined ? (
+      {!future && ready && mine !== undefined ? (
         still ? <PartDot mine={mine} full={full} size={completion.ringDot} /> : <MovingDot mine={mine} size={completion.ringDot} appear={dot} gold={gold} />
       ) : null}
     </View>
@@ -391,11 +406,16 @@ export function DayRing({ share, mine, size, today = false, future = false, miss
 }
 
 /** The common label, tap target and Today capsule, used in both calendars and weeks. */
-export function DayCell({ label, today, future, share, mine, missed, photo, index, size, calendar, onPress, description }: {
+export function DayCell({ id, ready, label, today, future, before, share, mine, missed, photo, index, size, calendar, onPress, description }: {
+  /** Which ring this is; see DayRing. */
+  id: string;
+  ready?: boolean;
   /** Above the ring; none for today in a calendar, where the column says the weekday. */
   label: string | null;
   today: boolean;
   future: boolean;
+  /** From before you, or the group, started: a faint dot, not a ring. */
+  before?: boolean;
   share: number;
   mine?: boolean;
   missed?: boolean;
@@ -425,10 +445,16 @@ export function DayCell({ label, today, future, share, mine, missed, photo, inde
           {label}
         </T>
       ) : null}
-      <DayRing share={share} mine={mine} size={size} today={today} future={future} missed={missed} photo={photo} index={index} />
+      {before ? (
+        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: marks.dot, height: marks.dot, borderRadius: radius.round, backgroundColor: palette.statusGray }} />
+        </View>
+      ) : (
+        <DayRing id={id} ready={ready} share={share} mine={mine} size={size} today={today} future={future} missed={missed} photo={photo} index={index} />
+      )}
     </>
   );
-  return onPress && !future ? (
+  return onPress && !future && !before ? (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [box, pressed && styles.pressed]}>
       {content}
     </Pressable>
@@ -437,7 +463,11 @@ export function DayCell({ label, today, future, share, mine, missed, photo, inde
   );
 }
 
-export function WeekCircles({ days, today, shareOf, mineOf, missedOf, photoOf, onPick }: {
+export function WeekCircles({ id, ready, days, today, shareOf, mineOf, missedOf, photoOf, onPick }: {
+  /** Which week's rings these are: yours, or a group's. */
+  id: string;
+  /** Whether the days have loaded. */
+  ready: boolean;
   days: readonly string[];
   today: string;
   shareOf: (day: string) => number;
@@ -462,6 +492,8 @@ export function WeekCircles({ days, today, shareOf, mineOf, missedOf, photoOf, o
         return (
           <View key={day} style={{ flex: 1 }}>
             <DayCell
+              id={`${id}:${day}`}
+              ready={ready}
               label={shortWeekday(day)}
               today={day === today}
               future={future}

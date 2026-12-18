@@ -188,7 +188,8 @@ struct WidgetView: View {
 }
 
 @main
-struct LamplightWidgets: Widget {
+struct WellspringWidgets: Widget {
+  // The old name: widgets already on Home Screens are found by it.
   let kind = "LamplightToday"
 
   var body: some WidgetConfiguration {

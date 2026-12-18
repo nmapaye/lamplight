@@ -1,6 +1,7 @@
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
 module.exports = (config) => ({
   type: 'widget',
+  // The extension's old name, which its signing and installed widgets go by. Not shown anywhere.
   name: 'LamplightWidget',
   displayName: 'Wellspring',
   bundleIdentifier: '.widget',

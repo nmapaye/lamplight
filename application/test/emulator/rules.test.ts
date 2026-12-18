@@ -41,7 +41,7 @@ function memberFields(uid: string, role: string, via: string, extra: Record<stri
 }
 
 before(async () => {
-  env = await startEnv('demo-lamplight-rules');
+  env = await startEnv('demo-wellspring-rules');
   await env.clearFirestore();
   for (const [i, uid] of [owner, member, outsider].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 40));
   group = await createGroup(dbFor(env, owner), { uid: owner, name: owner }, { name: 'Rules' }, seeded(50));

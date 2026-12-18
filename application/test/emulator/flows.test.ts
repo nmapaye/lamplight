@@ -80,7 +80,7 @@ const me = (uid: string) => ({ uid, name: names[uid] });
 const today = '2026-12-07';
 
 before(async () => {
-  env = await startEnv('demo-lamplight-flows');
+  env = await startEnv('demo-wellspring-flows');
   await env.clearFirestore();
   for (const [i, uid] of people.entries()) await createProfile(dbFor(env, uid), uid, names[uid], seeded(i + 1));
 });

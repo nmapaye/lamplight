@@ -61,8 +61,12 @@ and the bundle ID **`com.nmapaye.lamplight`**. No rename is needed.
 | `com.nmapaye.lamplight.widget`, `group.com.nmapaye.lamplight`, widget target and kind, team and signing configuration | The extension and the app share entitlements and stored data. Changing identifiers can break provisioning and existing widgets. |
 | `lamplight://`, published URLs, Firebase identifiers and hosting domains | Existing invites, reminders and widget links must keep resolving. A different project can route authentication and data elsewhere. |
 | `lamplight.prefs`, `lamplight.reminder`, `lamplight.pendingInvite` and `lamplight:scripture:` keys | Renaming storage keys can strand personal settings, invites, notes and highlights. |
-| Repository, package and lockfile names, Expo slug, source paths and `demo-lamplight` test IDs | Preserve tooling, references and the emulator test setup. The demo IDs identify no production project. |
-| Existing SKU and store record, historical attribution and license | Product naming leaves release metadata and contributor credits intact. |
+| The repository's name and address | Links, clones and the app's history point to it. |
+| Existing SKU and store record | Product naming leaves release metadata intact. |
+
+David asked on December 18, 2026 for the old name to go everywhere else: the package, lockfile and
+Expo slug, the emulator test projects (`demo-wellspring`), the widget's source file, comments and
+the license's contributors line now say Wellspring.
 
 ## Workflow for David and agents
 

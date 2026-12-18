@@ -11,7 +11,7 @@ import { getGroupCheckIn, getMyCheckIn, saveWithSharing, undoCheckIn } from '../
 import { createProfile } from '../../src/backend/profiles.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
 
-const PROJECT = 'demo-lamplight-recovery';
+const PROJECT = 'demo-wellspring-recovery';
 const RULES = readFileSync(fileURLToPath(new URL('../../firebase/firestore.rules', import.meta.url)), 'utf8');
 const REFUSE_ALL = "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /{document=**} { allow read, write: if false; }\n  }\n}\n";
 

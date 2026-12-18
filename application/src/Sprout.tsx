@@ -2,12 +2,12 @@
 // rises in. While the app is still loading after that, the sprout sways; once it's loaded it comes
 // upright and fades into the app. Its background is the same image as the system launch screen,
 // so the handoff from one to the other doesn't show. Everything moves on the UI thread.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, Ellipse, LinearGradient, Path, Stop } from 'react-native-svg';
-import { ease, uncoverLaunch, whenReduceMotionKnown } from './motion.ts';
-import { fonts, palette, sprout } from './theme.ts';
+import Svg, { Defs, Ellipse, FeGaussianBlur, Filter, G, LinearGradient, Path, Stop } from 'react-native-svg';
+import { ease, useReduceMotion, whenReduceMotionKnown } from './motion.ts';
+import { fonts, hero, palette, sprout } from './theme.ts';
 
 const BACKGROUND = require('../assets/launch-background.png');
 
@@ -53,6 +53,99 @@ export function SproutMark({ height }: { height: number }) {
   );
 }
 
+/** Upright, back, forward, upright, again and again. It starts at rest at 0°. */
+function swaying(sway: Animated.Value): Animated.CompositeAnimation {
+  const turn = (angle: number, share: number) =>
+    Animated.timing(sway, { toValue: angle, duration: sprout.swayCycle * share, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
+  return Animated.loop(Animated.sequence([turn(-sprout.swayTurn, 0.25), turn(sprout.swayTurn, 0.5), turn(0, 0.25)]));
+}
+
+type Amount = Animated.AnimatedInterpolation<number>;
+
+/** Its children, softened by the filter `id` when there is one. */
+function Soft({ id, children }: { id: string | null; children: React.ReactNode }) {
+  return id ? <G filter={`url(#${id})`}>{children}</G> : <G>{children}</G>;
+}
+
+/**
+ * The sprout in its seed, with its shadow. The stem and leaves turn by `sway` degrees around the
+ * top of the seed; the launch screen also brings in the seed (`seed`) and grows it (`grow`, with
+ * `growIn` fading it in), each from 0 to 1. `blur` softens all of it, in the drawing's units.
+ */
+function SproutFigure({ sway, seed, grow, growIn, blur }: { sway: Animated.Value; seed?: Amount; grow?: Amount; growIn?: Amount; blur?: number }) {
+  const id = useId().replace(/[^a-zA-Z0-9-]/g, '');
+  const scale = grow?.interpolate({ inputRange: [0, 1], outputRange: [sprout.growFrom, 1] }) ?? 1;
+  const soft = blur ? `soft-${id}` : null;
+  const softly = blur ? (
+    <Defs>
+      <Filter id={`soft-${id}`} x="-20%" y="-20%" width="140%" height="140%"><FeGaussianBlur stdDeviation={blur} /></Filter>
+    </Defs>
+  ) : null;
+  return (
+    <View style={{ width: sprout.size, height: sprout.size }}>
+      {/* Back to front: the shadow, the sprout, then the seed it grows out of. */}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: seed ?? 1 }]}>
+        <Svg {...drawing}>
+          {softly}
+          <Soft id={soft}><Ellipse cx={30} cy={55} rx={14} ry={2.2} fill={sprout.shadow} fillOpacity={sprout.shadowOpacity} /></Soft>
+        </Svg>
+      </Animated.View>
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { transformOrigin: BASE, transform: [{ rotate: sway.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) }] },
+        ]}
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: growIn ?? 1, transformOrigin: BASE, transform: [{ scale }] }]}>
+          <Svg {...drawing}>
+            <SproutGradient id={`sprout-${id}`} />
+            {softly}
+            <Soft id={soft}><Path d={SHAPE} fill={`url(#sprout-${id})`} /></Soft>
+          </Svg>
+        </Animated.View>
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: seed ?? 1, transformOrigin: SEED_CENTER, transform: [{ scale: seed ?? 1 }] }]}>
+        <Svg {...drawing}>
+          {softly}
+          <Soft id={soft}>
+            <Path d={SEED} fill={sprout.seed} />
+            <Path d={SEED_SHINE} fill="none" stroke="#FFFFFF" strokeOpacity={sprout.highlightOpacity} strokeWidth={0.8} strokeLinecap="round" />
+          </Soft>
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * The sprout behind the top of Home, swaying in a soft white glow. It stays put while the page
+ * scrolls up over it, fading and softening until it's gone. Still and upright with Reduce Motion.
+ */
+export function SproutHero({ scrollY }: { scrollY: Animated.Value }) {
+  const reduce = useReduceMotion();
+  const [sway] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduce) {
+      sway.setValue(0);
+      return;
+    }
+    const run = swaying(sway);
+    run.start();
+    return () => run.stop();
+  }, [reduce, sway]);
+  const at = (outputRange: number[]) => scrollY.interpolate({ inputRange: [0, hero.fadeFrom, hero.fadeSoft, hero.fadeEnd], outputRange, extrapolate: 'clamp' });
+  const center = { position: 'absolute' as const, left: 0, right: 0, top: 0, height: hero.height, alignItems: 'center' as const, justifyContent: 'center' as const };
+  return (
+    <View pointerEvents="none" accessible accessibilityRole="image" accessibilityLabel="A sprout growing from a seed" style={center}>
+      <Animated.View style={[center, { opacity: at([1, 1, 0.6, 0]) }]}>
+        <View style={{ width: hero.glow, height: hero.glow, borderRadius: hero.glow / 2, backgroundImage: hero.glowFill }} />
+      </Animated.View>
+      <Animated.View style={[center, { opacity: at([1, 1, 0, 0]) }]}><SproutFigure sway={sway} /></Animated.View>
+      <Animated.View style={[center, { opacity: at([0, 0, 0.6, 0]) }]}><SproutFigure sway={sway} blur={hero.blur} /></Animated.View>
+    </View>
+  );
+}
+
 /** When the intro is over: the wordmark is in place. */
 const INTRO = sprout.wordmarkAt + sprout.wordmarkFor;
 // The whole intro runs off one clock on the UI thread. Animated's `delay` waits on a JavaScript
@@ -90,7 +183,7 @@ export function Sprout({ ready, onShown, onDone }: {
   const [drawn, setDrawn] = useState(false);
   const leaving = useRef(false);
   const readyNow = useRef(ready);
-  const swaying = useRef<Animated.CompositeAnimation | null>(null);
+  const swayRun = useRef<Animated.CompositeAnimation | null>(null);
   const started = useRef(false);
 
   useEffect(() => {
@@ -125,10 +218,8 @@ export function Sprout({ ready, onShown, onDone }: {
         // at rest at 0°, so it joins the growth without a jump, even if this timer runs late.
         setTimeout(() => {
           if (readyNow.current || leaving.current) return;
-          const turn = (angle: number, share: number) =>
-            Animated.timing(sway, { toValue: angle, duration: sprout.swayCycle * share, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
-          const run = Animated.loop(Animated.sequence([turn(-sprout.swayTurn, 0.25), turn(sprout.swayTurn, 0.5), turn(0, 0.25)]));
-          swaying.current = run;
+          const run = swaying(sway);
+          swayRun.current = run;
           run.start();
         }, sprout.growAt + sprout.growFor);
       }, ready ? sprout.appSettle : sprout.appWait);
@@ -144,7 +235,7 @@ export function Sprout({ ready, onShown, onDone }: {
     leaving.current = false;
     return () => {
       leaving.current = true;
-      swaying.current?.stop();
+      swayRun.current?.stop();
     };
   }, []);
 
@@ -153,10 +244,9 @@ export function Sprout({ ready, onShown, onDone }: {
     if (!ready || !introDone || leaving.current) return;
     leaving.current = true;
     const fade = () => {
-      uncoverLaunch();
       Animated.timing(shown, { toValue: 0, duration: sprout.fadeOut, easing: ease, useNativeDriver: true }).start(() => onDone());
     };
-    const run = swaying.current;
+    const run = swayRun.current;
     if (!run) {
       fade();
       return;
@@ -177,42 +267,7 @@ export function Sprout({ ready, onShown, onDone }: {
         accessible
         accessibilityLabel="Wellspring"
       >
-        <View style={{ width: sprout.size, height: sprout.size }}>
-          {/* Back to front: the shadow, the sprout, then the seed it grows out of. */}
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: seed }]}>
-            <Svg {...drawing}>
-              <Ellipse cx={30} cy={55} rx={14} ry={2.2} fill={sprout.shadow} fillOpacity={sprout.shadowOpacity} />
-            </Svg>
-          </Animated.View>
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              { transformOrigin: BASE, transform: [{ rotate: sway.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) }] },
-            ]}
-          >
-            <Animated.View
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  opacity: growIn,
-                  transformOrigin: BASE,
-                  transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [sprout.growFrom, 1] }) }],
-                },
-              ]}
-            >
-              <Svg {...drawing}>
-                <SproutGradient id="sprout-shape" />
-                <Path d={SHAPE} fill="url(#sprout-shape)" />
-              </Svg>
-            </Animated.View>
-          </Animated.View>
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: seed, transformOrigin: SEED_CENTER, transform: [{ scale: seed }] }]}>
-            <Svg {...drawing}>
-              <Path d={SEED} fill={sprout.seed} />
-              <Path d={SEED_SHINE} fill="none" stroke="#FFFFFF" strokeOpacity={sprout.highlightOpacity} strokeWidth={0.8} strokeLinecap="round" />
-            </Svg>
-          </Animated.View>
-        </View>
+        <SproutFigure sway={sway} seed={seed} grow={grow} growIn={growIn} />
         <Animated.Text
           style={{
             marginTop: sprout.wordmarkGap,

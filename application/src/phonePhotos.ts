@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Directory, File, Paths } from 'expo-file-system';
 import type { DayKey } from './domain/dates.ts';
+import { clearThumbs, forgetMyThumbs } from './thumbFiles.ts';
 
 const PHOTO_FILE = /^[0-2]-\d+\.jpg$/;
 
@@ -52,6 +53,7 @@ export async function keepOnPhone(uid: string, day: DayKey, photos: readonly str
     await file.write(base64, { encoding: 'base64' });
   }
   before.filter((f) => !f.name.endsWith(`-${time}.jpg`)).forEach((f) => f.delete());
+  forgetMyThumbs(uid, day);
   changed();
 }
 
@@ -59,6 +61,7 @@ export async function keepOnPhone(uid: string, day: DayKey, photos: readonly str
 export function removeFromPhone(uid: string, day: DayKey) {
   const folder = dayFolder(uid, day);
   if (folder.exists) folder.delete();
+  forgetMyThumbs(uid, day);
   changed();
 }
 
@@ -66,6 +69,7 @@ export function removeFromPhone(uid: string, day: DayKey) {
 export function removeAllFromPhone(uid: string) {
   const folder = new Directory(Paths.document, 'photos', uid);
   if (folder.exists) folder.delete();
+  clearThumbs();
   changed();
 }
 

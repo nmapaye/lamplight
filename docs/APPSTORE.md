@@ -121,8 +121,8 @@ against the exact candidate before submission.
   > Wellspring is for reading the Bible each day with friends and groups. Sign in with Apple
   > opens or creates an account. The offline Bible is also available from the sign-in screen.
   > New users choose a username and accept the terms on the welcome screen.
-  > In Log quiet time, select the demo group under Share with to post to it. Friends see
-  > entries on your profile. Turning a group off and confirming removes its copy.
+  > The camera button logs today's quiet time, which needs a passage. It's shared with your friends
+  > and all your groups. To take it back, tap today in This week on Home.
   >
   > Open People, tap + beside Your groups, then Join a group. Use the private group code
   > supplied in App Review Information. If the group is already listed, open it directly.

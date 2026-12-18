@@ -1,4 +1,4 @@
-// Settings, in groups: reminders, the camera, the Bible translation, widgets and your account.
+// Settings, in groups: reminders, the Bible translation, widgets and your account.
 // Your name and username are in Edit profile.
 import { useEffect, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
@@ -8,7 +8,9 @@ import { router } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
 import { deleteAccount, signOut } from '../src/auth.ts';
 import { DEFAULT_REMINDER, formatTime, parseTime, timeFromDate, type ReminderPrefs } from '../src/domain/reminders.ts';
+import { features } from '../src/features.ts';
 import { SUPPORT_EMAIL } from '../src/links.ts';
+import { memberSince } from '../src/memberSince.ts';
 import { loadReminderPrefs, requestPermission, saveReminderPrefs, scheduleReminders } from '../src/notifications.ts';
 import { savePrefs, usePrefs } from '../src/prefs.ts';
 import { SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/scripture.ts';
@@ -28,8 +30,7 @@ async function removeAccount() {
 
 export default function Settings() {
   const { user, profile, today, myCheckIns, groups, blocked } = useReady();
-  // When the account was made, in your time zone: the profile's date, else the sign-in's.
-  const joined = profile?.createdAt?.toDate() ?? (user?.metadata.creationTime ? new Date(user.metadata.creationTime) : null);
+  const since = memberSince(profile, user);
   const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
   const [busy, setBusy] = useState(false);
   const appPrefs = usePrefs();
@@ -107,15 +108,19 @@ export default function Settings() {
         />
       </Card>
 
-      <SectionTitle>Camera</SectionTitle>
-      <Card>
-        <ToggleRow
-          title="Selfie after each photo"
-          subtitle="The front camera takes one right after each photo you take."
-          value={appPrefs.selfie}
-          onChange={(on) => act(() => savePrefs({ selfie: on }))}
-        />
-      </Card>
+      {features.selfieEnabled ? (
+        <>
+          <SectionTitle>Camera</SectionTitle>
+          <Card>
+            <ToggleRow
+              title="Selfie after each photo"
+              subtitle="The front camera takes one right after each photo you take."
+              value={appPrefs.selfie}
+              onChange={(on) => act(() => savePrefs({ selfie: on }))}
+            />
+          </Card>
+        </>
+      ) : null}
 
       <SectionTitle>Bible</SectionTitle>
       <Card style={{ paddingVertical: space.sm }}>
@@ -158,11 +163,7 @@ export default function Settings() {
         <Divider />
         <Row title="Sign out" onPress={() => act(signOut)} />
       </Card>
-      {joined && !Number.isNaN(joined.getTime()) ? (
-        <T variant="caption" color="textSecondary" style={{ marginTop: space.sm, paddingHorizontal: space.lg }}>
-          {`Member since ${joined.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`}
-        </T>
-      ) : null}
+      {since ? <T variant="caption" color="textSecondary" style={{ marginTop: space.sm, paddingHorizontal: space.lg }}>{`Member since ${since}`}</T> : null}
 
       <SectionTitle>Help and policies</SectionTitle>
       <Card style={{ paddingVertical: space.sm }}>

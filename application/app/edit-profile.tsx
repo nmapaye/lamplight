@@ -1,9 +1,9 @@
-// Edit profile: your photo, name, username and favorite verse. Done saves them.
+// Edit profile: your photo, name and username. Done saves them.
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { act } from '../src/act.ts';
-import { renameProfile, setFavoriteVerse, setProfilePhoto, setUsername } from '../src/backend/profiles.ts';
+import { renameProfile, setProfilePhoto, setUsername } from '../src/backend/profiles.ts';
 import { LIMITS } from '../src/backend/types.ts';
 import { USERNAME_MAX, normalizeUsername, usernameProblem } from '../src/domain/usernames.ts';
 import { pickAvatar } from '../src/photo.ts';
@@ -15,7 +15,6 @@ export default function EditProfile() {
   const { db, me, profile, groups, photoOf } = useReady();
   const [name, setName] = useState(profile?.name ?? '');
   const [username, setUsernameText] = useState(profile?.username ?? '');
-  const [verse, setVerse] = useState(profile?.verse ?? '');
   const [busy, setBusy] = useState<'save' | 'photo' | null>(null);
   const photo = photoOf(me);
   const usernameIssue = username ? usernameProblem(username) : null;
@@ -31,7 +30,6 @@ export default function EditProfile() {
   const save = () =>
     act(async () => {
       if (name.trim() !== profile?.name) await renameProfile(db, me, name, groups.map((g) => g.id));
-      if (verse.trim() !== (profile?.verse ?? '')) await setFavoriteVerse(db, me, verse);
       if (username && username !== profile?.username) await setUsername(db, me, username);
       router.back();
     }, (b) => setBusy(b ? 'save' : null));
@@ -62,14 +60,6 @@ export default function EditProfile() {
         {usernameIssue ?? 'Friends can add you by your username.'}
       </T>
 
-      <Field
-        label="Favorite verse"
-        value={verse}
-        onChangeText={setVerse}
-        placeholder="John 15:5"
-        maxLength={LIMITS.verse}
-        returnKeyType="done"
-      />
       <Button label="Done" busy={busy === 'save'} disabled={!canSave} onPress={save} style={{ marginTop: space.xl }} />
     </Screen>
   );

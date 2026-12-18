@@ -8,7 +8,7 @@ test('the Firebase Hosting default and an explicit hostname resolve consistently
   assert.equal(resolveLinkHost(undefined, 'wellspring'), 'wellspring.web.app');
   assert.equal(resolveLinkHost(' INVITE.example.com ', 'wellspring'), 'invite.example.com');
   assert.equal(resolveLinkHost('https://invite.example.com/join', 'wellspring'), null);
-  assert.equal(resolveLinkHost(undefined, 'demo-lamplight'), null);
+  assert.equal(resolveLinkHost(undefined, 'demo-wellspring'), null);
   assert.equal(resolveLinkHost(), null);
 });
 

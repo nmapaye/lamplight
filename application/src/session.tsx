@@ -17,8 +17,10 @@ import { watchBlocked, watchMyStats, watchPinnedGroups, type MyStats } from './b
 import type { CheckIn, Friendship, Nudge, Profile } from './backend/types.ts';
 import { groupStreak, type MembershipPeriod } from './domain/completion.ts';
 import { addDays, dayKey, type DayKey } from './domain/dates.ts';
+import { forgetShown } from './domain/shown.ts';
 import { onDeleting } from './auth.ts';
 import { firebase, isConfigured } from './firebase.ts';
+import { clearThumbs, purgeThumbs } from './thumbFiles.ts';
 
 /** How many days back your own check-ins stay loaded. Older months load on demand. */
 export const MY_CHECKIN_DAYS = 60;
@@ -33,6 +35,8 @@ export const DAYS_WATCHED = 60;
  * then. Larger groups go by the members they have now, to keep the free plan's daily reads.
  */
 export const ROSTER_LIMIT = 100;
+
+const NO_CHECK_INS: CheckIn[] = [];
 
 /** How often, at most, the app looks for photos past their days when it comes back. */
 const PHOTO_CLEANUP_MS = 60 * 60 * 1000;
@@ -53,6 +57,8 @@ type SessionValue = {
   memberCounts: Record<string, number>;
   /** When everyone was in each group, by group id; null for groups past ROSTER_LIMIT or not loaded. */
   groupPeriods: Record<string, MembershipPeriod[] | null>;
+  /** Groups whose member dates have been read, or couldn't be. */
+  rostersRead: ReadonlySet<string>;
   /** Who read on the days before the ones in groupDays, once loadOlderDays has read them. */
   groupOlderDays: Record<string, ReadersByDay>;
   loadOlderDays: (groupId: string) => void;
@@ -66,6 +72,8 @@ type SessionValue = {
   /** Your check-ins for the last 60 days, newest first. */
   myCheckIns: CheckIn[];
   todayCheckIn: CheckIn | null;
+  /** Whether your check-ins have been read since you signed in. */
+  checkInsReady: boolean;
   /** Nudges from the last week, newest first. */
   nudges: Nudge[];
   /** The groups you pinned to Main, or null until you've pinned or unpinned one. */
@@ -136,7 +144,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [older, setOlder] = useState<{ from: DayKey; days: Record<string, ReadersByDay> }>({ from: '', days: {} });
   const olderAsked = useRef(new Set<string>());
   const [friendships, setFriendships] = useState<Friendship[]>([]);
-  const [myCheckIns, setMyCheckIns] = useState<CheckIn[]>([]);
+  const [loadedCheckIns, setLoadedCheckIns] = useState<CheckIn[] | null>(null);
+  const myCheckIns = loadedCheckIns ?? NO_CHECK_INS;
   const [nudges, setNudges] = useState<Nudge[]>([]);
   const [pinnedGroups, setPinnedGroups] = useState<string[] | null>(null);
   const [myStats, setMyStats] = useState<MyStats | null>(null);
@@ -163,7 +172,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setOlder({ from: '', days: {} });
         olderAsked.current.clear();
         setFriendships([]);
-        setMyCheckIns([]);
+        setLoadedCheckIns(null);
+        forgetShown();
+        clearThumbs();
         setNudges([]);
         setPinnedGroups(null);
         setMyStats(null);
@@ -200,7 +211,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const subs = [
       watchMyGroups(db, me, setGroups),
       watchFriendships(db, me, setFriendships),
-      watchMyCheckIns(db, me, addDays(today, -MY_CHECKIN_DAYS), setMyCheckIns),
+      watchMyCheckIns(db, me, addDays(today, -MY_CHECKIN_DAYS), setLoadedCheckIns),
       watchMyNudges(db, me, addDays(today, -6), setNudges),
       watchPinnedGroups(db, me, setPinnedGroups),
       watchMyStats(db, me, setMyStats),
@@ -217,6 +228,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const clear = () => {
       if (Date.now() - last < PHOTO_CLEANUP_MS) return;
       last = Date.now();
+      purgeThumbs();
       clearExpiredPhotos(db, me).catch(() => undefined);
     };
     clear();
@@ -262,6 +274,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     () => Object.fromEntries((rosterKey ? rosterKey.split(',') : []).map((gid) => [gid, rosters[gid] ?? null])),
     [rosterKey, rosters],
   );
+
+  const rostersRead = useMemo(() => new Set(Object.keys(rosters)), [rosters]);
 
   const loadOlderDays = useCallback(
     (gid: string) => {
@@ -383,6 +397,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     groupRecent: shownRecent,
     memberCounts,
     groupPeriods,
+    rostersRead,
     groupOlderDays,
     loadOlderDays,
     groupStreaks,
@@ -393,6 +408,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     outgoing: sorted.outgoing,
     myCheckIns,
     todayCheckIn,
+    checkInsReady: loadedCheckIns !== null,
     nudges: shownNudges,
     pinnedGroups,
     myStats,
@@ -411,9 +427,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
 /** One group's recent days, today's readers, its members and its streak. */
 export function useGroupToday(groupId: string) {
-  const { groupDays, memberCounts, groupPeriods, groupStreaks, today } = useSession();
+  const { groupDays, memberCounts, groupPeriods, groupStreaks, rostersRead, today } = useSession();
   const days = groupDays[groupId] ?? {};
+  const count = memberCounts[groupId];
   return {
+    /** Its readers, member count and, where they're kept, member dates are in. */
+    ready: groupDays[groupId] !== undefined && count !== undefined && (count > ROSTER_LIMIT || rostersRead.has(groupId)),
     days,
     readers: days[today] ?? [],
     count: memberCounts[groupId] ?? null,

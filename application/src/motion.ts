@@ -1,6 +1,6 @@
-// How rings, dots and bars move: once per visit to a screen and when their values change, with
-// one ease-out curve. Reduce Motion skips all of it.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+// How rings, dots and bars move: once each time the app is opened and when their values change
+// (src/domain/shown.ts keeps track), with one ease-out curve. Reduce Motion skips all of it.
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Animated, Easing } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { motion } from './theme.ts';
@@ -41,12 +41,12 @@ export function useReduceMotion(): boolean {
   return useSyncExternalStore(subscribeReduceMotion, () => reduceMotion);
 }
 
-// The launch screen covers the app until it fades; until then no screen counts as in view, so
-// rings draw in as the app appears rather than behind it.
+// The launch screen covers the app until it has faded out; until then no screen counts as in
+// view. Starting as the fade began hid most of the first animation behind it.
 let launchCovering = true;
 const coverListeners = new Set<() => void>();
 
-/** Called as the launch screen starts to fade, or when it won't show. */
+/** Called once the launch screen has faded out, or when it won't show. */
 export function uncoverLaunch(): void {
   if (!launchCovering) return;
   launchCovering = false;
@@ -60,22 +60,28 @@ function subscribeCover(listener: () => void) {
   };
 }
 
-/**
- * Counts visits to the screen this is on: it goes up each time the screen comes into view, and is
- * null while the screen is out of view, so values that change meanwhile wait for the next visit.
- */
-export function useVisit(): number | null {
-  const covered = useSyncExternalStore(subscribeCover, () => launchCovering);
-  const [visit, setVisit] = useState(0);
-  const [inView, setInView] = useState(false);
+/** Whether the screen this is on is the one in front. */
+function useFocused(): boolean {
+  const [focused, setFocused] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      setVisit((v) => v + 1);
-      setInView(true);
-      return () => setInView(false);
+      setFocused(true);
+      return () => setFocused(false);
     }, []),
   );
-  return inView && !covered && visit > 0 ? visit : null;
+  return focused;
+}
+
+/**
+ * Whether things can animate here: the screen is in front and the launch screen is gone. Values
+ * that change while it isn't wait, so you see them move when you're back. With Reduce Motion
+ * nothing moves, so it doesn't wait for the launch screen and shows everything formed behind it.
+ */
+export function useInView(): boolean {
+  const focused = useFocused();
+  const covered = useSyncExternalStore(subscribeCover, () => launchCovering);
+  const reduce = useReduceMotion();
+  return focused && (!covered || reduce);
 }
 
 let loggedAt = 0;
@@ -85,35 +91,27 @@ export function noteLogged(): void {
   loggedAt = Date.now();
 }
 
+/** How long after logging a change counts as part of it. */
+const LOG_FRESH_MS = 6_000;
+
 /**
- * A value as shown: it holds while the screen is out of view, and catches up at the next visit,
+ * A value as shown: it holds while another screen is in front and catches up when you're back,
  * after `motion.logBars` when you've just logged a quiet time (so your groups move after your
- * own ring), else at once. While in view it follows straight away.
+ * own ring), else at once. `key` must change whenever anything drawn from the value does.
  */
 export function useHeld<T>(value: T, key: (v: T) => string): T {
-  const visit = useVisit();
-  const [shown, setShown] = useState(value);
-  // The visit in which the shown value last caught up.
-  const caughtUp = useRef<number | null>(null);
+  const focused = useFocused();
+  const [held, setHeld] = useState(value);
   const wanted = key(value);
-  const have = key(shown);
+  const have = key(held);
   useEffect(() => {
-    if (visit === null) return;
-    if (wanted === have) {
-      caughtUp.current = visit;
-      return;
-    }
-    const fresh = caughtUp.current !== null && caughtUp.current !== visit;
-    const wait = fresh && Date.now() - loggedAt < 6_000 ? motion.logBars : 0;
-    const timer = setTimeout(() => {
-      caughtUp.current = visit;
-      setShown(value);
-    }, wait);
+    if (!focused || wanted === have) return;
+    const timer = setTimeout(() => setHeld(value), Date.now() - loggedAt < LOG_FRESH_MS ? motion.logBars : 0);
     return () => clearTimeout(timer);
-    // `wanted` and `have` stand for `value` and `shown`.
+    // `wanted` and `have` stand for `value` and `held`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visit, wanted, have]);
-  return shown;
+  }, [focused, wanted, have]);
+  return held;
 }
 
 /** An Animated timing with the app's curve. */

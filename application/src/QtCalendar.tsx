@@ -11,10 +11,14 @@ import { myDayMissed } from './domain/completion.ts';
 import { MonthCalendar } from './MonthCalendar.tsx';
 import { MY_CHECKIN_DAYS, useReady } from './session.tsx';
 import { palette, space } from './theme.ts';
+import { warmRingPhotos } from './thumbs.ts';
 import { CheckInPhotos } from './CheckInPhotos.tsx';
 import { Button, T } from './ui.tsx';
 
-/** The day your account was made, in your time zone; days before it can't be missed. */
+/**
+ * Your Day 1: the day your account was made, in your time zone. When the app was first opened
+ * isn't recorded. Days before it can't be missed.
+ */
 export function useMyFirstDay(): DayKey | null {
   const { profile } = useReady();
   const made = profile?.createdAt?.toDate();
@@ -24,7 +28,7 @@ export function useMyFirstDay(): DayKey | null {
 const longDate = (day: DayKey) => parseDayKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
 export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: string; style?: StyleProp<ViewStyle> } = {}) {
-  const { db, me, today, myCheckIns } = useReady();
+  const { db, me, today, myCheckIns, checkInsReady } = useReady();
   const firstDay = useMyFirstDay();
   const [month, setMonth] = useState<MonthKey>(() => monthOf(today));
   const [older, setOlder] = useState<Record<MonthKey, CheckIn[] | 'failed' | undefined>>({});
@@ -48,6 +52,16 @@ export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: 
 
   const source = needsLoad ? (Array.isArray(fetched) ? fetched : []) : myCheckIns;
   const byDay = new Map(source.filter((c) => c.day >= first && c.day <= last).map((c) => [c.day, c] as const));
+  const ready = needsLoad ? Array.isArray(fetched) : checkInsReady;
+  // Ring photos for the month shown, then the one before it, so going back finds them made.
+  const warmKey = `${month}/${source.length}`;
+  useEffect(() => {
+    warmRingPhotos(db, [...byDay.values()]);
+    const previous = `${addMonths(month, -1)}-`;
+    warmRingPhotos(db, myCheckIns.filter((c) => c.day.startsWith(previous)));
+    // `warmKey` stands for the days.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, warmKey]);
   const picked = selected ? byDay.get(selected) ?? null : null;
   const summary =
     needsLoad && !fetched ? 'Loading…'
@@ -57,6 +71,10 @@ export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: 
 
   return (
     <MonthCalendar
+      id="cal:me"
+      ready={ready}
+      startDay={firstDay}
+      startLabel="DAY 1"
       title={heading}
       month={month}
       onMonth={(m) => {
@@ -65,7 +83,7 @@ export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: 
       }}
       today={today}
       shareOf={(day) => (byDay.has(day) ? 1 : 0)}
-      missedOf={(day) => (!needsLoad || Array.isArray(fetched)) && myDayMissed(day, today, byDay.has(day), firstDay)}
+      missedOf={(day) => ready && myDayMissed(day, today, byDay.has(day), firstDay)}
       photoOf={(day) => { const c = byDay.get(day); return c ? { db, checkIn: c } : null; }}
       describe={(day) => (byDay.has(day) ? 'done' : myDayMissed(day, today, false, firstDay) ? 'missed' : 'not done')}
       summary={summary}
@@ -80,9 +98,9 @@ export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: 
       {picked ? (
         <View style={{ marginTop: space.md, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border, gap: space.sm }}>
           <T variant="bodyStrong">{longDate(picked.day)}</T>
+          <CheckInPhotos checkIn={picked} height={200} full />
           {picked.passages.length ? <PassagePills passages={picked.passages} /> : null}
           {picked.note ? <T color="textSecondary">{picked.note}</T> : null}
-          <CheckInPhotos checkIn={picked} height={200} />
         </View>
       ) : null}
 

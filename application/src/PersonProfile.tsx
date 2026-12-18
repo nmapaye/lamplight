@@ -1,5 +1,6 @@
-// A person's page. Yours: your face with your leaf streak, your name, Share and Edit profile,
-// then your lifetime numbers, reading and weekly report. A friend's: their streak, shared groups
+// A person's page. Yours: your face with your leaf streak, your name and when you joined, then
+// your numbers, your calendar and groups, and Share profile. Edit profile is the pencil at the
+// top; Settings is in the menu under your picture on Home. A friend's: their streak, shared groups
 // and recent reading. Anyone else's can be reported or blocked from the header.
 import { useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
@@ -14,6 +15,7 @@ import { canManage } from './domain/groups.ts';
 import { formatPassages } from './domain/passages.ts';
 import { liveStreak } from './domain/streaks.ts';
 import { appInviteMessage } from './links.ts';
+import { memberSince } from './memberSince.ts';
 import { ProfileStats } from './ProfileStats.tsx';
 import { QtCalendar } from './QtCalendar.tsx';
 import { StatusAvatar, Streak } from './progress.tsx';
@@ -39,34 +41,42 @@ function BigFace({ uid, name, photo, done, streak, personalBest }: { uid: string
   );
 }
 
-/** Your name, @username and favorite verse, under the face. */
-function Names({ name, username, verse }: { name: string; username: string | null | undefined; verse: string | null | undefined }) {
+/** A name under the face, with `since` for your own, then @username. */
+function Names({ name, since, username }: { name: string; since?: string | null; username: string | null | undefined }) {
   return (
     <>
       <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
+      {since ? <T variant="caption" color="textSecondary" align="center">{`Member since ${since}`}</T> : null}
       {username ? <T color="textSecondary" align="center" selectable>@{username}</T> : null}
-      {verse ? <T color="textSecondary" align="center" style={{ marginTop: space.xs }}>{verse}</T> : null}
     </>
   );
 }
 
-/** The top of your own page: then Share and an icon button to edit your profile. */
+/** The top of your own page. */
 function MyHeader() {
-  const { me, profile, todayCheckIn, today, photoOf, myStats } = useReady();
+  const { me, user, profile, todayCheckIn, today, photoOf, myStats } = useReady();
   const name = profile?.name ?? '';
   const streak = liveStreak(profile?.streak, today);
-  const share = () => {
-    if (profile) Share.share({ message: appInviteMessage(profile.friendCode) }).catch(() => undefined);
-  };
+  const since = memberSince(profile, user);
   return (
     <View style={{ alignItems: 'center' }}>
       <BigFace uid={me} name={name} photo={photoOf(me)} done={todayCheckIn !== null} streak={streak} personalBest={streak > 0 && myStats != null && streak >= myStats.longestStreak} />
-      <Names name={name} username={profile?.username} verse={profile?.verse} />
-      <View style={[styles.row, { gap: space.sm, marginTop: space.lg }]}>
-        <Button label="Share" icon="square.and.arrow.up" kind="glass" disabled={!profile} onPress={share} style={{ minHeight: 44, paddingHorizontal: space.lg }} />
-        <IconButton icon="pencil" label="Edit profile" filled onPress={() => router.push('/edit-profile')} />
-      </View>
+      <Names name={name} since={since} username={profile?.username} />
     </View>
+  );
+}
+
+/** Sends your invitation to Wellspring, which also adds you as a friend. */
+function ShareProfile() {
+  const { profile } = useReady();
+  return (
+    <Button
+      label="Share profile"
+      icon="square.and.arrow.up"
+      disabled={!profile}
+      onPress={() => { if (profile) Share.share({ message: appInviteMessage(profile.friendCode) }).catch(() => undefined); }}
+      style={{ marginTop: space.xl }}
+    />
   );
 }
 
@@ -125,7 +135,7 @@ export function PersonProfile({ uid }: { uid: string }) {
         options={{
           title: '',
           headerRight: isMe
-            ? () => <IconButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} />
+            ? () => <IconButton icon="pencil" label="Edit profile" onPress={() => router.push('/edit-profile')} />
             : () => (
                 <IconButton
                   icon="ellipsis"
@@ -135,7 +145,7 @@ export function PersonProfile({ uid }: { uid: string }) {
                       kind: 'profile',
                       about: uid,
                       path: `users/${uid}`,
-                      text: [name, profiles[uid]?.username ? `@${profiles[uid]?.username}` : null, profiles[uid]?.verse].filter(Boolean).join(' · '),
+                      text: [name, profiles[uid]?.username ? `@${profiles[uid]?.username}` : null].filter(Boolean).join(' · '),
                     })
                   }
                 />
@@ -148,7 +158,7 @@ export function PersonProfile({ uid }: { uid: string }) {
       ) : (
         <View style={{ alignItems: 'center' }}>
           <BigFace uid={uid} name={name} photo={photo} done={doneToday(uid)} streak={liveStreak(profiles[uid]?.streak, today)} />
-          <Names name={name} username={profiles[uid]?.username} verse={profiles[uid]?.verse} />
+          <Names name={name} username={profiles[uid]?.username} />
         </View>
       )}
 
@@ -253,6 +263,8 @@ export function PersonProfile({ uid }: { uid: string }) {
           />
         </>
       ) : null}
+
+      {isMe ? <ShareProfile /> : null}
     </Screen>
   );
 }
