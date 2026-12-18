@@ -9,7 +9,8 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 - The app shows as Wellspring. It was called Lamplight, and its bundle id, App Group, URL
   scheme and repository keep that name, so existing installs and links keep working.
 - Bundle id `com.nmapaye.lamplight`, team `72DC9RVDYJ`, automatic signing.
-- Capabilities, added by prebuild: Sign in with Apple, and the App Group
+- Capabilities, added by prebuild: Associated Domains (the Firebase Hosting invite hostname),
+  Sign in with Apple, and the App Group
   `group.com.nmapaye.lamplight`, which the app and the widget share. Xcode registers both
   for the app id and the widget's id (`com.nmapaye.lamplight.widget`) with
   `-allowProvisioningUpdates`.
@@ -71,6 +72,23 @@ Each upload needs a higher `ios.buildNumber` in `application/app.json`, then pre
 `app.json` gives a microphone purpose string ("Wellspring doesn't record sound. The camera only
 takes photos.") even though the app never asks for the microphone: the camera library's video
 code is in the binary, and without the string an upload fails Apple's check with ITMS-90683.
+
+## Verify invite links
+
+Deploy the invite site first (BACKEND.md, step 6) and ensure its install button is appropriate
+for the current beta or public release. Confirm the Apple App ID and the signed app entitlement
+both have Associated Domains enabled for the exact host. On a clean iPhone with the new build:
+
+- Share a group invite and a friend/profile invite to Messages or WhatsApp. Each must have a
+  tappable HTTPS link and its code, never a visible `lamplight://` address.
+- Tap each link from outside Wellspring, with the app closed and open. It should open the
+  matching join or add-friend screen with the code filled in; approval and friend requests
+  still need the usual confirmation.
+- Repeat signed out, finish onboarding, and verify the pending invite opens the correct screen.
+- Without the app installed, tap the same link: the website must show the correct code and
+  working install button. After installation reopen the original invite or enter the code
+  manually; installation alone does not carry the invite into the app.
+- Older builds can use the website's Open in Wellspring button via the legacy scheme.
 
 ## Trying it before uploading
 
