@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.nmapaye.lamplight",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "appleTeamId": "72DC9RVDYJ",
       "usesAppleSignIn": true,
       "entitlements": {
