@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { createGroup, watchMyGroups, type MyGroup } from '../../src/backend/groups.ts';
+import { getGroupCheckIn, getMyCheckIn, saveWithSharing, undoCheckIn } from '../../src/backend/checkins.ts';
 import { createProfile } from '../../src/backend/profiles.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
 
@@ -94,4 +95,31 @@ test('cached memberships cannot reset retry delays or revive a refused group', a
     stop();
     await loadRules(RULES);
   }
+});
+
+test('take back verifies membership before deleting even when the live roster is empty', async () => {
+  const uid = 'recover';
+  const db = dbFor(env, uid);
+  const day = '2026-12-16';
+  await createProfile(db, uid, 'Sam', seeded(61));
+  const group = await createGroup(db, { uid, name: 'Sam' }, { name: 'Shared' }, seeded(62));
+  const entry = { day, passages: [], note: 'Example', photos: [{ base64: 'YQ==' }] };
+  const sharing = { ids: [group.id], selected: [group.id], previous: [], unavailable: [] };
+  assert.deepEqual((await saveWithSharing(db, uid, entry, sharing)).missed, []);
+  const id = uid + '_' + day;
+  const denied = RULES.replace('match /{path=**}/members/{uid} {', 'match /{path=**}/disabledMembers/{uid} {');
+  assert.notEqual(denied, RULES);
+  await loadRules(denied);
+  try {
+    await assert.rejects(undoCheckIn(dbFor(env, uid), uid, day, []), { code: 'permission-denied' });
+  } finally {
+    await loadRules(RULES);
+  }
+  const fresh = dbFor(env, uid);
+  assert.ok(await getMyCheckIn(fresh, uid, day));
+  assert.ok(await getGroupCheckIn(fresh, group.id, id));
+  await undoCheckIn(fresh, uid, day, []);
+  const checked = dbFor(env, uid);
+  assert.equal(await getGroupCheckIn(checked, group.id, id), null);
+  assert.equal(await getMyCheckIn(checked, uid, day), null);
 });

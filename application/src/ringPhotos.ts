@@ -12,7 +12,8 @@ export function useRingPhoto(db: Firestore | null, checkIn: CheckIn | null | und
   const [remote, setRemote] = useState<RemotePhoto | null>(null);
   const own = db && checkIn && !checkIn.groupId && diameter > 0 ? checkIn : null;
   const uid = own?.uid ?? '';
-  const [local] = usePhonePhotos(uid, own?.day ?? '', !!own && own.photoCount > 0);
+  const originals = usePhonePhotos(uid, own?.day ?? '', !!own && own.photoCount > 0);
+  const local = own && (originals.length === own.photoCount || !photosShared(own)) ? originals[0] : null;
   const id = own?.id ?? '';
   const key = own && !local && photosShared(own)
     ? JSON.stringify([uid, id, own.day, own.photosPostedAt?.toMillis(), own.photoCount])

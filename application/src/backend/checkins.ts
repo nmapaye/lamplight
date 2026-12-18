@@ -429,7 +429,15 @@ async function removeGroupCopy(db: Firestore, me: string, groupId: string, day: 
 
 /** Takes back a check-in for a day, with its photos, everywhere it was shared. */
 export async function undoCheckIn(db: Firestore, me: string, day: DayKey, groupIds: readonly string[]): Promise<Streak> {
-  for (const gid of groupIds) await removeGroupCopy(db, me, gid, day);
+  // The live roster can be empty while the membership listener reconnects.
+  // Resolve memberships before any deletes. A refused query must leave the entry intact.
+  const memberships = await getDocsFromServer(query(collectionGroup(db, 'members'), where('uid', '==', me)));
+  const places = new Set(groupIds);
+  for (const member of memberships.docs) {
+    const group = member.ref.parent.parent;
+    if (group) places.add(group.id);
+  }
+  for (const gid of places) await removeGroupCopy(db, me, gid, day);
   const mine = doc(db, 'users', me, 'checkins', day);
   const batch = writeBatch(db);
   deletePhotos(batch, mine, (await getDoc(mine)).data());
