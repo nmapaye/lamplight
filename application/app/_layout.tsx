@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
@@ -8,13 +8,24 @@ import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figt
 import { useFonts } from 'expo-font';
 import { setInvitesReady, takePendingInvite } from '../src/invites.ts';
 import { SessionProvider, useSession } from '../src/session.tsx';
+import { Sprout } from '../src/Sprout.tsx';
+import { uncoverLaunch } from '../src/motion.ts';
 import { useBackgroundSync } from '../src/sync.ts';
 import { palette, typography } from '../src/theme.ts';
 import { Button, Empty, Screen } from '../src/ui.tsx';
 
+// The system launch screen stays up until the Sprout launch screen, which starts from the same
+// picture, has drawn over it.
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
+SplashScreen.setOptions({ fade: true, duration: 150 });
+const hideSystemLaunch = () => SplashScreen.hideAsync().catch(() => undefined);
+/** For when the Sprout can't run: the system launch screen goes and the app counts as shown. */
+const skipLaunch = () => {
+  hideSystemLaunch();
+  uncoverLaunch();
+};
 
-/** How long the splash can stay up while the app loads, in ms. */
+/** Bound both launch screens so the offline loading message remains visible. */
 const SPLASH_WAIT = 4000;
 
 const FONTS = { Newsreader_400Regular, Newsreader_500Medium_Italic, Newsreader_600SemiBold, Figtree_400Regular, Figtree_600SemiBold };
@@ -52,15 +63,20 @@ function RootStack() {
   useReminderTaps(status === 'ready');
   usePendingInvites(status === 'ready');
 
-  useEffect(() => {
-    if (status !== 'loading' && fontsReady) SplashScreen.hideAsync().catch(() => undefined);
-  }, [status, fontsReady]);
-  // Without a connection, loading can take a while: after a few seconds the loading screen, which
-  // says so, replaces the splash.
-  useEffect(() => {
-    const timer = setTimeout(() => SplashScreen.hideAsync().catch(() => undefined), SPLASH_WAIT);
-    return () => clearTimeout(timer);
+  // The Sprout covers the app until it has loaded and the intro has played, then fades into it.
+  const [launching, setLaunching] = useState(true);
+  const launched = useCallback(() => {
+    uncoverLaunch();
+    setLaunching(false);
   }, []);
+  useEffect(() => {
+    if (!launching) return;
+    const timer = setTimeout(() => {
+      hideSystemLaunch();
+      launched();
+    }, SPLASH_WAIT);
+    return () => clearTimeout(timer);
+  }, [launching, launched]);
 
   if (!fontsReady) return null;
 
@@ -118,6 +134,7 @@ function RootStack() {
         <Stack.Screen name="scripture" options={{ title: 'Bible' }} />
         <Stack.Screen name="legal/[doc]" options={{ title: '' }} />
       </Stack>
+      {launching ? <Sprout ready={status !== 'loading'} onShown={hideSystemLaunch} onDone={launched} /> : null}
     </>
   );
 }
@@ -126,6 +143,9 @@ function RootStack() {
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   // The failure can come before the app has loaded its fonts.
   const [fontsLoaded, fontError] = useFonts(FONTS);
+  useEffect(() => {
+    skipLaunch();
+  }, []);
   if (!fontsLoaded && fontError === null) return null;
   return (
     <Screen scroll={false} contentStyle={{ justifyContent: 'center' }}>

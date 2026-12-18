@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.nmapaye.lamplight",
-      "buildNumber": "1",
+      "buildNumber": "5",
       "appleTeamId": "72DC9RVDYJ",
       "usesAppleSignIn": true,
       "entitlements": {
@@ -125,10 +125,10 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F3F8F5",
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 120,
-          "resizeMode": "contain"
+          "backgroundColor": "#EAF6FC",
+          "image": "./assets/launch-background.png",
+          "enableFullScreenImage_legacy": true,
+          "resizeMode": "cover"
         }
       ],
       "@bacons/apple-targets",

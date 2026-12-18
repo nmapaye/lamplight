@@ -259,6 +259,7 @@ export function Button({
   icon,
   busy,
   disabled,
+  onDisabledPress,
   style,
 }: {
   label: string;
@@ -267,6 +268,8 @@ export function Button({
   icon?: IconName;
   busy?: boolean;
   disabled?: boolean;
+  /** Called when the button is tapped while disabled (not while busy), to say what it needs. */
+  onDisabledPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const fill = kind === 'primary' ? palette.accentText : kind === 'secondary' ? palette.surface : 'transparent';
@@ -279,8 +282,12 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!off, busy: !!busy }}
-      disabled={off}
+      disabled={busy || (disabled && !onDisabledPress)}
       onPress={() => {
+        if (off) {
+          onDisabledPress?.();
+          return;
+        }
         Haptics.selectionAsync().catch(() => undefined);
         onPress();
       }}

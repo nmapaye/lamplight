@@ -6,17 +6,26 @@ import { router } from 'expo-router';
 import { checkInsBetween } from './backend/checkins.ts';
 import type { CheckIn } from './backend/types.ts';
 import { PassagePills } from './components.tsx';
-import { addDays, addMonths, monthOf, parseDayKey, type DayKey, type MonthKey } from './domain/dates.ts';
+import { addDays, addMonths, dayKey, monthOf, parseDayKey, type DayKey, type MonthKey } from './domain/dates.ts';
+import { myDayMissed } from './domain/completion.ts';
 import { MonthCalendar } from './MonthCalendar.tsx';
 import { MY_CHECKIN_DAYS, useReady } from './session.tsx';
 import { palette, space } from './theme.ts';
 import { CheckInPhotos } from './CheckInPhotos.tsx';
 import { Button, T } from './ui.tsx';
 
+/** The day your account was made, in your time zone; days before it can't be missed. */
+export function useMyFirstDay(): DayKey | null {
+  const { profile } = useReady();
+  const made = profile?.createdAt?.toDate();
+  return made ? dayKey(made) : null;
+}
+
 const longDate = (day: DayKey) => parseDayKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
 export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: string; style?: StyleProp<ViewStyle> } = {}) {
   const { db, me, today, myCheckIns } = useReady();
+  const firstDay = useMyFirstDay();
   const [month, setMonth] = useState<MonthKey>(() => monthOf(today));
   const [older, setOlder] = useState<Record<MonthKey, CheckIn[] | 'failed' | undefined>>({});
   const [selected, setSelected] = useState<DayKey | null>(null);
@@ -56,7 +65,9 @@ export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: 
       }}
       today={today}
       shareOf={(day) => (byDay.has(day) ? 1 : 0)}
-      describe={(day) => (byDay.has(day) ? 'done' : 'not done')}
+      missedOf={(day) => (!needsLoad || Array.isArray(fetched)) && myDayMissed(day, today, byDay.has(day), firstDay)}
+      photoOf={(day) => { const c = byDay.get(day); return c ? { db, checkIn: c } : null; }}
+      describe={(day) => (byDay.has(day) ? 'done' : myDayMissed(day, today, false, firstDay) ? 'missed' : 'not done')}
       summary={summary}
       style={style}
       onPick={(day) => {

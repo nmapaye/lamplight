@@ -6,8 +6,9 @@ import { act } from '../src/act.ts';
 import { signInForTesting, signInWithApple } from '../src/auth.ts';
 import { isLocalSandbox } from '../src/firebase.ts';
 import { useSession } from '../src/session.tsx';
+import { SproutMark } from '../src/Sprout.tsx';
 import { radius, sizes, space } from '../src/theme.ts';
-import { Button, Icon, Loading, Screen, T } from '../src/ui.tsx';
+import { Button, Loading, Screen, T } from '../src/ui.tsx';
 
 export default function SignIn() {
   const { status, setSuggestedName } = useSession();
@@ -23,7 +24,7 @@ export default function SignIn() {
   return (
     <Screen scroll={false} contentStyle={{ justifyContent: 'space-between' }}>
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <Icon name="leaf.fill" size={56} color="accent" />
+        <SproutMark height={72} />
         <T variant="wordmark" align="center" style={{ marginTop: space.lg }}>Wellspring</T>
         <T color="textSecondary" align="center" style={{ marginTop: space.sm, maxWidth: 300 }}>
           Read the Bible each day with the people you care about, and see each other’s progress as it happens.

@@ -12,7 +12,7 @@ import { CheckInCard } from '../../../src/components.tsx';
 import { DaySheet, type PickedDay } from '../../../src/DaySheet.tsx';
 import { GroupCalendar, GroupWeek } from '../../../src/GroupDays.tsx';
 import type { GroupDayCompletion } from '../../../src/domain/completion.ts';
-import { weekOf } from '../../../src/domain/dates.ts';
+import { dayKey, weekOf } from '../../../src/domain/dates.ts';
 import { canManage } from '../../../src/domain/groups.ts';
 import { GroupStats } from '../../../src/GroupStats.tsx';
 import { GroupAvatar, StatusAvatar, Streak } from '../../../src/progress.tsx';
@@ -127,6 +127,7 @@ export default function GroupScreen() {
 
   const total = count ?? Math.max(readers.length, 1);
   const week = weekOf(today);
+  const firstDay = group.createdAt ? dayKey(group.createdAt.toDate()) : null;
   const myToday = myCheckIns.find((c) => c.day === today);
   const sharedHere = readers.includes(me);
   const items = [...feed, ...older.filter((o) => !feed.some((f) => f.id === o.id))].filter((c) => !blocked.has(c.uid));
@@ -159,7 +160,7 @@ export default function GroupScreen() {
       >
         This week
       </SectionTitle>
-      <GroupWeek groupId={group.id} days={week} byDay={days} total={total} today={today} onPick={pick} />
+      <GroupWeek groupId={group.id} firstDay={firstDay} days={week} byDay={days} total={total} today={today} onPick={pick} />
       {myToday && !sharedHere ? (
         <Button
           label="Share today’s QT here"
@@ -203,7 +204,7 @@ export default function GroupScreen() {
         </Card>
       ) : null}
 
-      <GroupCalendar groupId={group.id} total={total} style={{ marginTop: space.xl }} onPick={pick} />
+      <GroupCalendar groupId={group.id} firstDay={firstDay} total={total} style={{ marginTop: space.xl }} onPick={pick} />
 
       <Card style={{ marginTop: space.lg }}>
         <CardTitle

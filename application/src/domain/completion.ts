@@ -72,6 +72,28 @@ export function groupDayCompletion(
   };
 }
 
+/**
+ * A past group day where someone was expected and nobody read: a dashed ring. Only from the day
+ * the group was made (`firstDay`), and none while that date isn't known yet (null), since until
+ * member dates load the count of members now stands in for every day.
+ */
+export function groupDayMissed(
+  progress: Pick<GroupDayCompletion, 'total' | 'readers'>,
+  day: DayKey,
+  today: DayKey,
+  firstDay: DayKey | null,
+): boolean {
+  return firstDay !== null && day >= firstDay && day < today && progress.total > 0 && progress.readers.length === 0;
+}
+
+/**
+ * A past day of yours with no quiet time: a dashed ring. Days before your account was made
+ * (`firstDay`, when known) weren't yours to miss.
+ */
+export function myDayMissed(day: DayKey, today: DayKey, done: boolean, firstDay: DayKey | null): boolean {
+  return day < today && !done && (firstDay === null || day >= firstDay);
+}
+
 /** The days on which everyone in the group read: the gold ones. */
 export function completeDays(byDay: Readers, periods: readonly MembershipPeriod[] | null, count: number | null): DayKey[] {
   return Object.keys(byDay).filter((day) => groupDayCompletion(periods, byDay[day], day, '', count).share === 1);

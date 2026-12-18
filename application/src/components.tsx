@@ -12,7 +12,8 @@ import { groupDayCompletion } from './domain/completion.ts';
 import { relativeDay, type DayKey } from './domain/dates.ts';
 import { formatPassage, type Passage } from './domain/passages.ts';
 import { act } from './act.ts';
-import { GroupAvatar, GroupProgressBar, Streak } from './progress.tsx';
+import { ChangingText, GroupAvatar, GroupProgressBar, Streak } from './progress.tsx';
+import { useHeld } from './motion.ts';
 import { useGroupToday, useReady } from './session.tsx';
 import { BottomSheet, useAfterClose } from './sheets.tsx';
 import { completion, palette, radius, space } from './theme.ts';
@@ -72,7 +73,9 @@ export function GroupCard({ group, onPress, trailing }: {
 }) {
   const { me, today } = useReady();
   const { readers, count, periods, streak } = useGroupToday(group.id);
-  const progress = groupDayCompletion(periods, readers, today, me, count);
+  const live = groupDayCompletion(periods, readers, today, me, count);
+  // Out of view the card holds what it showed; after you log, it moves a moment after your ring.
+  const progress = useHeld(live, (p) => `${p.readers.length}/${p.total}/${p.mine}`);
   const accessibilityLabel = `Open ${group.name}. ${streak}-day group streak. ${readersLine(progress.readers.length, progress.total)}. ${progress.mine ? 'You did your part.' : 'You haven’t logged for this group.'}`;
   return (
     <Card fill={completion.groupCardFill} style={{ marginTop: space.sm, paddingVertical: completion.groupCardPaddingY, paddingHorizontal: completion.groupCardPaddingX }}>
@@ -91,9 +94,7 @@ export function GroupCard({ group, onPress, trailing }: {
             <View style={{ flex: 1, gap: space.sm }}>
               <View style={[styles.row, { justifyContent: 'space-between', gap: space.sm }]}>
                 <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{group.name}</T>
-                <T variant="caption" color="textSecondary" style={{ fontSize: completion.dayText }}>
-                  {`${progress.readers.length} of ${progress.total}`}
-                </T>
+                <ChangingText text={`${progress.readers.length} of ${progress.total}`} variant="caption" color="textSecondary" style={{ fontSize: completion.dayText }} />
               </View>
               <GroupProgressBar share={progress.share} mine={progress.mine} />
             </View>

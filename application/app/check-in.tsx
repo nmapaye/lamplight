@@ -84,6 +84,11 @@ export default function CheckInScreen() {
   const passages = edits.passages ?? startingPassages();
   const note = edits.note ?? base?.note ?? '';
   const [busy, setBusy] = useState<string | null>(null);
+  // Log taps without a passage, to point at the Passage section.
+  // Keep privacy edits available on existing entries saved without a passage.
+  // A cached entry alone is not enough to waive the new-entry requirement.
+  const needsPassage = passages.length === 0 && ready?.checkIn?.passages.length !== 0;
+  const [attention, setAttention] = useState(0);
 
   const sharing = useCheckInSharing(day, !!busy);
 
@@ -137,7 +142,7 @@ export default function CheckInScreen() {
         <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>Forgot to check in yesterday? Add it here and your streak counts it.</T>
       ) : null}
 
-      <PassageEditor passages={passages} onChange={(next) => setEdits((e) => ({ ...e, passages: next }))} suggested={suggestion[0] ?? null} />
+      <PassageEditor passages={passages} onChange={(next) => setEdits((e) => ({ ...e, passages: next }))} suggested={suggestion[0] ?? null} attention={attention} />
 
       <Field
         label="What stood out to you?"
@@ -192,7 +197,15 @@ export default function CheckInScreen() {
           />
         </View>
       ) : null}
-      <Button label={existing ? 'Save changes' : 'Log'} icon="checkmark" busy={busy === 'save'} disabled={!ready || !sharing.ready || !!busy} onPress={save} style={{ marginTop: failed ? space.sm : space.xl }} />
+      <Button
+        label={existing ? 'Save changes' : 'Log'}
+        icon="checkmark"
+        busy={busy === 'save'}
+        disabled={!ready || !sharing.ready || !!busy || needsPassage}
+        onDisabledPress={ready && sharing.ready && !busy && needsPassage ? () => setAttention((n) => n + 1) : undefined}
+        onPress={save}
+        style={{ marginTop: failed ? space.sm : space.xl }}
+      />
       {existing ? <Button label={`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time`} kind="danger" busy={busy === 'undo'} disabled={!!busy || !ready} onPress={undo} style={{ marginTop: space.sm }} /> : null}
     </Screen>
   );

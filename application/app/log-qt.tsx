@@ -83,6 +83,8 @@ function LogQt({ start }: { start: LogDraft }) {
   const [passages, setPassages] = useState<Passage[]>(existing?.passages ?? []);
   const [note, setNote] = useState(existing?.note ?? '');
   const [busy, setBusy] = useState(false);
+  // Log taps without a passage, to point at the Passage section.
+  const [attention, setAttention] = useState(0);
   const suggestion = suggestedReading(groups, myCheckIns, start.day)[0] ?? null;
 
   const addPhotos = async () => {
@@ -130,7 +132,7 @@ function LogQt({ start }: { start: LogDraft }) {
         </>
       )}
       <PhotoPrivacyNotice />
-      <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion} />
+      <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion} attention={attention} />
       <Field
         label="What stood out to you?"
         value={note}
@@ -141,7 +143,14 @@ function LogQt({ start }: { start: LogDraft }) {
         style={{ minHeight: 110, textAlignVertical: 'top' }}
       />
       {sharing.controls}
-      <Button label="Log" disabled={loading !== 'ready' || !sharing.ready || busy} busy={busy} onPress={log} style={{ marginTop: space.xl }} />
+      <Button
+        label="Log"
+        busy={busy}
+        disabled={loading !== 'ready' || !sharing.ready || passages.length === 0}
+        onDisabledPress={passages.length === 0 ? () => setAttention((n) => n + 1) : undefined}
+        onPress={log}
+        style={{ marginTop: space.xl }}
+      />
     </Screen>
   );
 }

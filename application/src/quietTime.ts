@@ -10,6 +10,7 @@ import type { DayKey } from './domain/dates.ts';
 import { namesSentence } from './domain/groups.ts';
 import type { Passage } from './domain/passages.ts';
 import type { Streak } from './domain/streaks.ts';
+import { noteLogged } from './motion.ts';
 import { base64Of, dataUri, keepOnPhone, phonePhotos, removeFromPhone } from './phonePhotos.ts';
 
 /** Shown where photos are added. */
@@ -73,6 +74,7 @@ export async function logQuietTime(
     // The quiet time is saved by now; a phone that can't store the files only misses your copy.
     keepOnPhone(me, entry.day, photos.map((p) => p.base64)).catch(() => undefined),
   );
+  noteLogged();
   return {
     ...result,
     photos: photos.map((p, i) => ({ uri: dataUri(p.base64), ...(p.slot === i ? { slot: i } : {}) })),

@@ -4,20 +4,23 @@ Wellspring (formerly Lamplight) is a free iPhone app for reading the Bible toget
 feature is available without a subscription. Friends log a quiet time (QT) each day with photos,
 what they read and what stood out to them, and choose which groups receive a copy.
 
-- **Main**: this week as seven day rings, Sunday first; up to three pinned groups (each with its
+- **Main**: this week as seven day rings, Sunday first (amber with that day's first photo inside
+  once you've read, dashed for a day you missed, faded for days to come); up to three pinned groups (each with its
   streak of days everyone in it read, and a bar of how much of the group has read today, gold
   once everyone has, with a dot for whether you have) and an All groups list to pin from; your
   QT calendar; the Bible; and this month's insights. Until you're in a group, Main and People
   show a dashed card that opens Join a group or Create a group.
 - **The camera** in the middle of the tab bar opens straight to the viewfinder: take several
   photos (or choose from the library), optionally with a selfie after each, then add the passage
-  and what stood out to you. If today already has an entry, you choose to add to it or replace it.
+  (Log needs at least one) and what stood out to you. If today already has an entry, you choose
+  to add to it or replace it. Older entries without a passage can still be edited and unshared
+  from the entry screen. Day rings reuse local photos without saving extra thumbnails.
   Friends see every entry. Choose groups under Share with. Both editors remember where you
   shared a saved entry. Turning a group off and confirming removes its copy and comments.
   New photo documents expire for readers after 7 days. Cleanup can happen later. Earlier
   inline photos remain readable until removed. Local photos stay on the phone when saved.
 - **Groups** of any size, with the group's week and a monthly calendar (each day a ring of
-  who read; tap a day to see who did their QT on it), members outlined in gold once they've read
+  who read, dashed when nobody did; tap a day to see who did their QT on it), members outlined in gold once they've read
   today, stats since the group started (from the top of the page), a group history with reactions and threaded comments, a group chat with reading
   reminders, prayer requests, and Notes with this week's passage. Every group page has an Add
   member button: add friends straight in, or share the invite code.
@@ -39,8 +42,8 @@ what they read and what stood out to them, and choose which groups receive a cop
   slurs are refused, and the Terms of Use, agreed to at sign-in, don't allow objectionable
   content or abuse.
 - **Settings**: a daily reminder at a time you pick (skipped on days you've already logged), a
-  Sunday recap of your week, the selfie toggle, the Bible translation, and your account,
-  with the people you blocked; then Contact us, the Terms of Use and the Privacy Policy.
+  Sunday recap of your week, the selfie toggle, the Bible translation, and your account
+  (with the month you joined), with the people you blocked; then Contact us, the Terms of Use and the Privacy Policy.
 - **A website** on Firebase Hosting with a support page, the Terms and Privacy Policy, and the
   page invite links open when the app isn't installed.
 - **Widgets** for the Home Screen and Lock Screen with your streak and your groups' progress.
