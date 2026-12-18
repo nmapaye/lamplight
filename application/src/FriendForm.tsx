@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { act } from './act.ts';
-import { requestFriendByCode, type FriendRequestResult } from './backend/friends.ts';
-import { CODE_LENGTH, inviteLink, normalizeCode, parseInvite } from './domain/codes.ts';
+import { requestFriendByCodeOrUsername, type FriendRequestResult } from './backend/friends.ts';
+import { isValidCode, normalizeCode, parseInvite } from './domain/codes.ts';
+import { isValidUsername, normalizeUsername } from './domain/usernames.ts';
+import { friendInviteMessage } from './links.ts';
 import { useReady } from './session.tsx';
-import { space } from './theme.ts';
+import { fonts, space, typography } from './theme.ts';
 import { Button, Card, Field, Screen, SectionTitle, T } from './ui.tsx';
 
 const RESULT: Record<FriendRequestResult, string> = {
@@ -16,51 +18,53 @@ const RESULT: Record<FriendRequestResult, string> = {
 
 export function FriendForm({ initialCode = '' }: { initialCode?: string }) {
   const { db, me, profile } = useReady();
-  const [code, setCode] = useState(normalizeCode(initialCode));
+  // A friend code or a username, as typed.
+  const [entry, setEntry] = useState(normalizeCode(initialCode));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
-  const ready = code.length === CODE_LENGTH;
+  const ready = isValidCode(normalizeCode(entry)) || isValidUsername(normalizeUsername(entry));
 
   const send = () =>
     act(async () => {
       setResult(null);
-      const r = await requestFriendByCode(db, me, code);
+      const r = await requestFriendByCodeOrUsername(db, me, entry);
       setResult(RESULT[r]);
-      setCode('');
+      setEntry('');
     }, setBusy);
 
   const share = () =>
     profile &&
-    Share.share({
-      message: `Add me on Lamplight so we can read the Bible together. My friend code is ${profile.friendCode}: ${inviteLink('friend', profile.friendCode)}`,
-    }).catch(() => undefined);
+    // The same message as the profile's Share: the website link once there is one, and the code.
+    Share.share({ message: friendInviteMessage(profile.friendCode) }).catch(() => undefined);
 
   return (
     <Screen padTop={false}>
-      <T color="inkSoft">Friends can add each other to groups and see each other’s check-ins. You don’t need a group in common.</T>
+      <T color="textSecondary">Friends can add each other to groups and see each other’s quiet times. You don’t need a group in common.</T>
       <Field
-        label="Their friend code"
-        value={code}
+        label="Their username or friend code"
+        value={entry}
         onChangeText={(t) => {
           setResult(null);
+          // A pasted link or invite message becomes its code; anything typed stays as typed.
           const link = parseInvite(t);
-          setCode(link?.code ?? normalizeCode(t).slice(0, CODE_LENGTH));
+          setEntry(link && link.code !== normalizeCode(t.trim()) ? link.code : t.trim());
         }}
-        placeholder="ABC234"
-        autoCapitalize="characters"
+        placeholder="@name or ABC234"
+        autoCapitalize="none"
         autoCorrect={false}
         autoFocus={!initialCode}
-        style={{ fontSize: 24, letterSpacing: 4, fontWeight: '700' }}
+        style={{ fontFamily: fonts.sansStrong, fontSize: typography.heading.fontSize }}
         returnKeyType="send"
         onSubmitEditing={() => ready && send()}
       />
       <Button label="Send friend request" onPress={send} busy={busy} disabled={!ready} style={{ marginTop: space.lg }} />
-      {result ? <T color="done" align="center" style={{ marginTop: space.md }}>{result}</T> : null}
+      {result ? <T color="complete" align="center" style={{ marginTop: space.md }}>{result}</T> : null}
 
       {profile ? (
         <>
           <SectionTitle>Or send them yours</SectionTitle>
           <Card style={{ alignItems: 'center' }}>
+            {profile.username ? <T variant="heading" selectable>@{profile.username}</T> : null}
             <T variant="code" selectable>{profile.friendCode}</T>
             <View style={{ alignSelf: 'stretch', marginTop: space.md }}>
               <Button label="Share your code" kind="secondary" icon="square.and.arrow.up" onPress={share} />

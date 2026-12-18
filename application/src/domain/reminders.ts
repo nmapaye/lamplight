@@ -1,4 +1,4 @@
-import { addDays, type DayKey } from './dates.ts';
+import { addDays, weekOf, type DayKey } from './dates.ts';
 
 export type ReminderPrefs = { enabled: boolean; time: string };
 
@@ -44,4 +44,27 @@ export function reminderDays(input: {
     days.push(day);
   }
   return days;
+}
+
+/** The weekly recap goes out on Sunday at this time. */
+export const RECAP_TIME = '19:00';
+
+/**
+ * When the next weekly recap goes out and what it says. It counts the days you read in the
+ * Sunday-through-Saturday week that just ended, as known when it is scheduled.
+ */
+export function weeklyRecap(today: DayKey, nowMinutes: number, readDays: Iterable<DayKey>): { day: DayKey; read: number; body: string } {
+  const { hour, minute } = parseTime(RECAP_TIME);
+  const start = weekOf(today)[0];
+  const recapDay = today === start && nowMinutes < hour * 60 + minute ? start : addDays(start, 7);
+  const week = weekOf(addDays(recapDay, -1));
+  const days = new Set(readDays);
+  const read = week.filter((d) => days.has(d)).length;
+  const body =
+    read === 7
+      ? 'You read every day last week. See how your groups did.'
+      : read === 0
+        ? 'A new week has started. Your groups are reading together.'
+        : `You read ${read} of 7 days last week. See how your groups did.`;
+  return { day: recapDay, read, body };
 }

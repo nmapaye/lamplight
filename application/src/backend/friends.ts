@@ -12,7 +12,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { pairId } from '../domain/groups.ts';
-import { lookupFriendCode } from './profiles.ts';
+import { lookupPerson } from './profiles.ts';
 import { AppError, type Friendship } from './types.ts';
 
 export function otherMember(f: Friendship, me: string): string {
@@ -36,7 +36,7 @@ export type FriendRequestResult = 'sent' | 'accepted' | 'already-friends' | 'alr
  * so two people who add each other end up friends either way.
  */
 export async function requestFriend(db: Firestore, me: string, other: string): Promise<FriendRequestResult> {
-  if (me === other) throw new AppError('That’s your own code.');
+  if (me === other) throw new AppError('That’s you.');
   const id = pairId(me, other);
   const ref = doc(db, 'friendships', id);
   return runTransaction(db, async (tx) => {
@@ -54,14 +54,26 @@ export async function requestFriend(db: Firestore, me: string, other: string): P
   });
 }
 
-export async function requestFriendByCode(db: Firestore, me: string, code: string): Promise<FriendRequestResult> {
-  const other = await lookupFriendCode(db, code);
-  if (!other) throw new AppError('No one has that friend code. Check the letters and try again.', 'not-found');
+/** Sends a friend request to whoever has this friend code or username. */
+export async function requestFriendByCodeOrUsername(db: Firestore, me: string, codeOrUsername: string): Promise<FriendRequestResult> {
+  const other = await lookupPerson(db, codeOrUsername);
+  if (!other) throw new AppError('No one has that username or friend code. Check it and try again.', 'not-found');
   return requestFriend(db, me, other);
 }
 
+/**
+ * Accepts `other`'s request. If they took it back meanwhile this fails, rather than sending
+ * them a request of your own.
+ */
 export async function acceptFriend(db: Firestore, me: string, other: string): Promise<void> {
-  await requestFriend(db, me, other);
+  const ref = doc(db, 'friendships', pairId(me, other));
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new AppError('They took back their friend request.', 'not-found');
+    const f = toFriendship(snap.id, snap.data());
+    if (f.status === 'accepted' || f.requester === me) return;
+    tx.update(ref, { status: 'accepted', acceptedAt: serverTimestamp() });
+  });
 }
 
 /** Removes a friend, cancels your request, or declines theirs. */

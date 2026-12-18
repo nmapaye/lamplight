@@ -1,0 +1,301 @@
+diff --git b/application/app/(tabs)/index.tsx a/application/app/(tabs)/index.tsx
+index 06333f9..33e8421 100644
+--- b/application/app/(tabs)/index.tsx
++++ a/application/app/(tabs)/index.tsx
+@@ -1,6 +1,7 @@
+-// Main: this week, your pinned groups, your QT calendar, the Bible and this month's insights.
++// Main: your growth tree behind the page, then this week, your pinned groups, your QT calendar,
++// the Bible and this month's insights.
+ import { useState } from 'react';
+-import { Pressable, View } from 'react-native';
++import { Animated, Pressable, View } from 'react-native';
+ import { router } from 'expo-router';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { act } from '../../src/act.ts';
+@@ -18,6 +19,7 @@ import { ProgressBar, StatusAvatar, Streak, WeekCircles } from '../../src/progre
+ import { QtCalendar } from '../../src/QtCalendar.tsx';
+ import { useReady } from '../../src/session.tsx';
+ import { PopOut, useAfterClose } from '../../src/sheets.tsx';
++import { GrowthTree } from '../../src/tree/GrowthTree.tsx';
+ import { margin, sizes, space } from '../../src/theme.ts';
+ import { Button, Card, CardTitle, Chip, Icon, IconButton, PageBackground, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
+ 
+@@ -80,6 +82,11 @@ export default function Main() {
+   const openReading = useOpenReading();
+   const addGroup = useAddGroupSheet();
+   const [allOpen, setAllOpen] = useState(false);
++  // The tree fades as the page scrolls over it.
++  const [scrollY] = useState(() => new Animated.Value(0));
++  // The page starts below the tree, which sits behind it.
++  const [treeHeight, setTreeHeight] = useState(0);
++  const [headerHeight, setHeaderHeight] = useState(0);
+ 
+   const streak = liveStreak(profile?.streak, today);
+   const week = weekOf(today);
+@@ -102,9 +109,9 @@ export default function Main() {
+ 
+   return (
+     <View style={{ flex: 1 }}>
+-      <PageBackground />
++      <PageBackground landscape />
+       {/* The top bar stays put; the page scrolls under it. */}
+-      <View style={[styles.row, { justifyContent: 'space-between', paddingTop: insets.top + space.sm, paddingBottom: space.sm, paddingHorizontal: margin, zIndex: 1 }]}>
++      <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)} style={[styles.row, { justifyContent: 'space-between', paddingTop: insets.top + space.sm, paddingBottom: space.sm, paddingHorizontal: margin, zIndex: 1 }]}>
+         <T variant="wordmark" accessibilityRole="header">Wellspring</T>
+         <View style={[styles.row, { gap: space.md }]}>
+           <Streak count={streak} personalBest={streak > 0 && myStats != null && streak >= myStats.longestStreak} />
+@@ -114,63 +121,70 @@ export default function Main() {
+         </View>
+       </View>
+ 
+-      <Screen background={false} padTop={false} contentInsetAdjustmentBehavior="never" contentStyle={{ paddingTop: 0 }}>
+-        <SectionTitle>This week</SectionTitle>
+-        <WeekCircles days={week} today={today} shareOf={(d) => (myDays.has(d) ? 1 : 0)} onPick={(d) => d === today && router.push('/check-in')} />
++      <View style={{ flex: 1 }}>
++        {/* The tree stays in place behind the page. */}
++        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' }} onLayout={(e) => setTreeHeight(e.nativeEvent.layout.height)}>
++          <GrowthTree streak={streak} scrollY={scrollY} headerHeight={headerHeight || insets.top + 52} />
++        </View>
+ 
+-        <SectionTitle
+-          action={
+-            groups.length > 0 ? (
+-              <Pressable accessibilityRole="button" accessibilityLabel="All groups" onPress={() => setAllOpen(true)} hitSlop={8} style={({ pressed }) => [styles.row, { gap: space.xs, minHeight: sizes.touch }, pressed && styles.pressed]}>
+-                <T variant="captionStrong" color="accent">All groups</T>
+-                <Icon name="chevron.right" size={12} color="sky" />
+-              </Pressable>
+-            ) : undefined
+-          }
+-        >
+-          Groups
+-        </SectionTitle>
+-        {pinned.length === 0 ? (
+-          <EmptyGroupsCard onPress={addGroup.open} />
+-        ) : (
+-          pinned.map((g) => (
+-            <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} me={me} />
+-          ))
+-        )}
++        <Screen scrollY={scrollY} background={false} padTop={false} contentInsetAdjustmentBehavior="never" style={{ flex: 1, backgroundColor: 'transparent' }} contentStyle={{ paddingTop: treeHeight }}>
++          <SectionTitle>This week</SectionTitle>
++          <WeekCircles days={week} today={today} shareOf={(d) => (myDays.has(d) ? 1 : 0)} onPick={(d) => d === today && router.push('/check-in')} />
+ 
+-        <QtCalendar style={{ marginTop: space.xl }} />
++          <SectionTitle
++            action={
++              groups.length > 0 ? (
++                <Pressable accessibilityRole="button" accessibilityLabel="All groups" onPress={() => setAllOpen(true)} hitSlop={8} style={({ pressed }) => [styles.row, { gap: space.xs, minHeight: sizes.touch }, pressed && styles.pressed]}>
++                  <T variant="captionStrong" color="accent">All groups</T>
++                  <Icon name="chevron.right" size={12} color="sky" />
++                </Pressable>
++              ) : undefined
++            }
++          >
++            Groups
++          </SectionTitle>
++          {pinned.length === 0 ? (
++            <EmptyGroupsCard onPress={addGroup.open} />
++          ) : (
++            pinned.map((g) => (
++              <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} me={me} />
++            ))
++          )}
+ 
+-        <Card style={{ marginTop: space.lg }}>
+-          <CardTitle action={<IconButton icon="list.bullet" label="Choose book and chapter" onPress={() => router.push('/scripture?choose=1')} />}>Bible</CardTitle>
+-          {planned[0] ? (
+-            <T variant="label" style={{ marginBottom: space.xs }}>
+-              {planned[0].group.name} · Day {planned[0].status.dayNumber} of {planned[0].group.plan!.days}
+-            </T>
+-          ) : null}
+-          <T variant="heading">{planned[0] ? formatPassages(planned[0].status.reading) : formatPassage(upNext)}</T>
+-          {inBook.total > 0 ? (
+-            <View style={{ marginTop: space.md, gap: space.xs }} accessible accessibilityLabel={`${inBook.read} of ${inBook.total} chapters of ${upNext.book} read`}>
+-              <ProgressBar share={inBook.read / inBook.total} />
+-              <T variant="caption" color="textSecondary">{inBook.read} of {inBook.total} chapters</T>
+-            </View>
+-          ) : null}
+-          <Button label="Read" icon="book" onPress={() => openReading(upNext)} style={{ marginTop: space.lg }} />
+-        </Card>
++          <QtCalendar style={{ marginTop: space.xl }} />
+ 
+-        <Card style={{ marginTop: space.lg }}>
+-          <CardTitle>Insights</CardTitle>
+-          <T variant="label">This month</T>
+-          <View style={[styles.row, { alignItems: 'baseline', gap: space.sm }]}>
+-            <T variant="number">{insights.days}</T>
+-            <T color="textSecondary">{insights.days === 1 ? 'day read' : 'days read'}</T>
+-          </View>
+-          {insights.books.length ? (
+-            <View style={[styles.row, { flexWrap: 'wrap', gap: space.xs, marginTop: space.md }]}>
+-              {insights.books.map((b) => <Chip key={b.book} label={b.book} />)}
++          <Card style={{ marginTop: space.lg }}>
++            <CardTitle action={<IconButton icon="list.bullet" label="Choose book and chapter" onPress={() => router.push('/scripture?choose=1')} />}>Bible</CardTitle>
++            {planned[0] ? (
++              <T variant="label" style={{ marginBottom: space.xs }}>
++                {planned[0].group.name} · Day {planned[0].status.dayNumber} of {planned[0].group.plan!.days}
++              </T>
++            ) : null}
++            <T variant="heading">{planned[0] ? formatPassages(planned[0].status.reading) : formatPassage(upNext)}</T>
++            {inBook.total > 0 ? (
++              <View style={{ marginTop: space.md, gap: space.xs }} accessible accessibilityLabel={`${inBook.read} of ${inBook.total} chapters of ${upNext.book} read`}>
++                <ProgressBar share={inBook.read / inBook.total} />
++                <T variant="caption" color="textSecondary">{inBook.read} of {inBook.total} chapters</T>
++              </View>
++            ) : null}
++            <Button label="Read" icon="book" onPress={() => openReading(upNext)} style={{ marginTop: space.lg }} />
++          </Card>
++
++          <Card style={{ marginTop: space.lg }}>
++            <CardTitle>Insights</CardTitle>
++            <T variant="label">This month</T>
++            <View style={[styles.row, { alignItems: 'baseline', gap: space.sm }]}>
++              <T variant="number">{insights.days}</T>
++              <T color="textSecondary">{insights.days === 1 ? 'day read' : 'days read'}</T>
+             </View>
+-          ) : null}
+-        </Card>
+-      </Screen>
++            {insights.books.length ? (
++              <View style={[styles.row, { flexWrap: 'wrap', gap: space.xs, marginTop: space.md }]}>
++                {insights.books.map((b) => <Chip key={b.book} label={b.book} />)}
++              </View>
++            ) : null}
++          </Card>
++        </Screen>
++      </View>
+ 
+       <AllGroups open={allOpen} onClose={() => setAllOpen(false)} groups={ordered} shown={shown} />
+       {addGroup.sheet}
+diff --git b/application/src/theme.ts a/application/src/theme.ts
+index baa36f1..d5edb0c 100644
+--- b/application/src/theme.ts
++++ a/application/src/theme.ts
+@@ -103,9 +103,24 @@ export const gradients = {
+ 
+ export const glows = {
+   page: linearGradient([palette.background, palette.backgroundBottom], 180),
++  landscape: [
++    'radial-gradient(ellipse 95% 28% at 50% 65%, rgba(255,255,255,0.72) 24%, rgba(255,255,255,0) 100%)',
++    'radial-gradient(100% 40% at 0% 60%, rgba(58,159,216,0.08), rgba(58,159,216,0) 100%)',
++    'radial-gradient(112% 48% at 100% 61%, rgba(67,168,90,0.08), rgba(67,168,90,0) 100%)',
++    linearGradient([palette.background, palette.backgroundBottom], 180),
++  ].join(', '),
+   tabBar: linearGradient(['rgba(239,248,234,0)', palette.backgroundBottom], 180),
+ } as const;
+ 
++export const landscape = {
++  aspectHeight: 0.75,
++  maximumHeight: 340,
++  headerOverlap: 18,
++  bankDepth: 122,
++  bankEdgeOpacity: 0.27,
++  bankTailOpacity: 0.10,
++} as const;
++
+ export const cardShadow = '0 6px 20px rgba(31,138,69,0.08)';
+ 
+ /** CSS for a linear gradient through `stops`, at `angle` degrees (90 runs left to right). */
+diff --git b/application/src/ui.tsx a/application/src/ui.tsx
+index 2981983..e312cbc 100644
+--- b/application/src/ui.tsx
++++ a/application/src/ui.tsx
+@@ -33,8 +33,8 @@ export type IconName = SymbolViewProps['name'];
+ type Tone = keyof Palette;
+ 
+ /** The spring sky-to-grass page, with a soft continuation of the riverbank on Main. */
+-export function PageBackground() {
+-  return <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, backgroundImage: glows.page, pointerEvents: 'none' }]} />;
++export function PageBackground({ landscape = false }: { landscape?: boolean }) {
++  return <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, backgroundImage: landscape ? glows.landscape : glows.page, pointerEvents: 'none' }]} />;
+ }
+ 
+ /**
+@@ -122,6 +122,7 @@ export function Screen({
+   scroll = true,
+   padTop = true,
+   contentStyle,
++  scrollY,
+   background = true,
+   onScroll,
+   ...rest
+@@ -129,9 +130,11 @@ export function Screen({
+   children: React.ReactNode;
+   scroll?: boolean;
+   padTop?: boolean;
+-  /** Off when the page draws its own background, like Main under its fixed top bar. */
++  /** Off when the page draws its own background with something on it, like Main's tree. */
+   background?: boolean;
+   contentStyle?: StyleProp<ViewStyle>;
++  /** Follows how far the page is scrolled, for content that fades or moves as you scroll. */
++  scrollY?: Animated.Value;
+ } & ScrollViewProps) {
+   const insets = useSafeAreaInsets();
+   const pad = { paddingTop: padTop ? insets.top + space.md : space.md, paddingBottom: insets.bottom + sizes.tabBar + space.xxl, paddingHorizontal: margin };
+@@ -157,9 +160,20 @@ export function Screen({
+   return (
+     <View style={{ flex: 1 }}>
+       {background ? <PageBackground /> : null}
+-      <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
+-        {children}
+-      </ScrollView>
++      {scrollY ? (
++        <Animated.ScrollView
++          {...common}
++          scrollEventThrottle={16}
++          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true, listener: scrolled })}
++          {...rest}
++        >
++          {children}
++        </Animated.ScrollView>
++      ) : (
++        <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
++          {children}
++        </ScrollView>
++      )}
+     </View>
+   );
+ }
+diff --git b/application/test/domain.test.ts a/application/test/domain.test.ts
+index f5e1e34..3d8941f 100644
+--- b/application/test/domain.test.ts
++++ a/application/test/domain.test.ts
+@@ -1,5 +1,6 @@
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
++import { STREAK_BREAK, TREE_STAGES, treeStage } from '../src/domain/encouragement.ts';
+ import { bookProgress, chaptersOf, decodeChapters, encodeChapters, longestRun, readingTotals } from '../src/domain/reading.ts';
+ import { monthInsights, weeklyReport } from '../src/domain/insights.ts';
+ import { addDays, addMonths, dayKey, parseDayKey, daysBetween, isDayKey, monthGrid, monthOf, relativeDay, weekOf } from '../src/domain/dates.ts';
+@@ -64,6 +65,31 @@ test('months lay out as calendar rows, Sunday first', () => {
+   assert.equal(monthGrid('2026-02').flat().filter(Boolean).length, 28);
+ });
+ 
++test('the growth tree has ten stages and resets to a seed', () => {
++  assert.equal(TREE_STAGES.length, 10);
++  assert.equal(STREAK_BREAK, 'reset');
++  const at = (days: number) => treeStage(days).stage.name;
++  assert.equal(at(0), 'Seed');
++  assert.equal(at(1), 'Sprout');
++  assert.equal(at(2), 'Sprout');
++  assert.equal(at(3), 'Seedling');
++  assert.equal(at(7), 'Sapling');
++  assert.equal(at(14), 'Young tree');
++  assert.equal(at(30), 'Leafy tree');
++  assert.equal(at(59), 'Leafy tree');
++  assert.equal(at(60), 'Full canopy');
++  assert.equal(at(100), 'Blossoming');
++  assert.equal(at(180), 'Bearing fruit');
++  assert.equal(at(364), 'Bearing fruit');
++  assert.equal(at(365), 'By the spring');
++  assert.equal(treeStage(400).next, null);
++  assert.equal(treeStage(9).index, 3);
++  assert.deepEqual([treeStage(4).next?.name, treeStage(4).daysToNext], ['Sapling', 3]);
++  // Stages are in order, starting from a broken streak.
++  assert.equal(TREE_STAGES[0].minDays, 0);
++  assert.ok(TREE_STAGES.every((s, i) => i === 0 || s.minDays > TREE_STAGES[i - 1].minDays));
++});
++
+ test('lifetime reading: chapters round-trip through the bitmap, books count when finished', () => {
+   const jude = chaptersOf([{ book: 'Jude', from: 1, to: 1 }]);
+   const john = chaptersOf([{ book: 'John', from: 1, to: 3 }, { book: 'Nowhere', from: 1, to: 2 }]);

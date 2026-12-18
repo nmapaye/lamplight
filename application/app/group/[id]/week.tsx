@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { act, messageFor } from '../../../src/act.ts';
-import { watchGroupWeek } from '../../../src/backend/checkins.ts';
-import { MAX_WEEKLY_STAKE_LENGTH, saveReadingGoal, watchReadingGoal, type ReadingGoal } from '../../../src/backend/groups.ts';
-import type { CheckIn, Group } from '../../../src/backend/types.ts';
+import { watchDays, type ReadersByDay } from '../../../src/backend/days.ts';
+import { MAX_WEEKLY_STAKE_LENGTH, saveReadingGoal, watchReadingGoal, type MyGroup, type ReadingGoal } from '../../../src/backend/groups.ts';
+import { groupWeekPopulation } from '../../../src/domain/completion.ts';
 import { addDays, parseDayKey, weekOf } from '../../../src/domain/dates.ts';
-import { weekGrid } from '../../../src/domain/groups.ts';
-import { useReady } from '../../../src/session.tsx';
+import { canManage, weekTally } from '../../../src/domain/groups.ts';
+import { useGroupToday, useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
 import { Button, Card, Field, Screen, T, styles } from '../../../src/ui.tsx';
+
+/** The most people listed by name; the rest are counted. */
+const LISTED = 50;
 
 function GoalForm({ value, save }: { value: ReadingGoal | null; save: (goal: ReadingGoal) => Promise<void> }) {
   const [days, setDays] = useState(value ? String(value.days) : '');
@@ -29,43 +32,55 @@ function GoalForm({ value, save }: { value: ReadingGoal | null; save: (goal: Rea
   );
 }
 
-function Recap({ group, start, current }: { group: Group; start: string; current: boolean }) {
-  const { db, me, nameOf, loadProfiles } = useReady();
-  const [items, setItems] = useState<CheckIn[]>();
+function Recap({ group, start, current }: { group: MyGroup; start: string; current: boolean }) {
+  const { db, me, nameOf, loadProfiles, memberCounts } = useReady();
+  const [days, setDays] = useState<ReadersByDay>();
   const [goal, setGoal] = useState<ReadingGoal | null>();
   const [error, setError] = useState<string>();
   const end = addDays(start, 6);
+  const { periods } = useGroupToday(group.id);
+  const admin = canManage({ me, ownerId: group.ownerId, role: group.myRole });
 
   useEffect(() => {
     const onError = (failure: Error) => setError(messageFor(failure));
-    const stopItems = watchGroupWeek(db, group.id, start, end, setItems, onError);
+    const stopDays = watchDays(db, group.id, start, setDays, onError, end);
     const stopGoal = watchReadingGoal(db, group.id, start, setGoal, onError);
-    return () => { stopItems(); stopGoal(); };
+    return () => { stopDays(); stopGoal(); };
   }, [db, group.id, start, end]);
 
+  const week = weekOf(start);
+  const tally = days ? weekTally(days, week) : [];
+  const listed = tally.slice(0, LISTED);
+  const listedKey = listed.map((t) => t.uid).join(',');
   useEffect(() => {
-    loadProfiles(goal?.memberIds ?? group.memberIds);
-    if (items) loadProfiles([...new Set(items.map((item) => item.uid))]);
-  }, [goal, items, group.memberIds, loadProfiles]);
+    if (listedKey) loadProfiles(listedKey.split(','));
+  }, [listedKey, loadProfiles]);
 
-  if (error) return <T color="inkSoft">{error}</T>;
-  if (!items || goal === undefined) return <T color="inkSoft">Loading recap…</T>;
-  const members = current
-    ? group.memberIds
-    : [...new Set([...(goal?.memberIds ?? []), ...items.map((item) => item.uid)])];
-  const progress = weekGrid(members, items, weekOf(start)).map(({ uid, days }) => {
-    const completed = days.filter(Boolean).length;
+  if (error) return <T color="textSecondary">{error}</T>;
+  if (!days || goal === undefined) return <T color="textSecondary">Loading recap…</T>;
+
+  const members = periods ? groupWeekPopulation(periods, start, end, tally.map(({ uid }) => uid)) : memberCounts[group.id] ?? null;
+  const reached = goal ? tally.filter((t) => t.days >= goal.days).length : 0;
+  const summary = [
+    members === null
+      ? `${tally.length} read at least once`
+      : `${tally.length} of ${members} read at least once`,
+    ...(goal ? [`${reached} reached the goal`] : []),
+  ].join(' · ');
+  const progress = listed.map(({ uid, days: count }) => {
     const target = goal ? ` of ${goal.days}` : '';
-    const status = goal && completed >= goal.days ? ' · Goal reached' : goal && !current ? ' · Goal missed' : '';
-    return { uid, name: nameOf(uid), detail: `${completed}${target} ${completed === 1 && !target ? 'day' : 'days'}${status}` };
+    const status = goal && count >= goal.days ? ' · Goal reached' : goal && !current ? ' · Goal missed' : '';
+    return { uid, name: nameOf(uid), detail: `${count}${target} ${count === 1 && !target ? 'day' : 'days'}${status}` };
   });
   const dates = `${parseDayKey(start).toLocaleDateString(undefined, { dateStyle: 'medium' })} – ${parseDayKey(end).toLocaleDateString(undefined, { dateStyle: 'medium' })}`;
   const shareRecap = () => Share.share({
     message: [
       `${group.name} · Weekly reading recap`,
       dates,
+      summary,
       ...(goal?.stake ? [`Friendly stake: ${goal.stake}`] : []),
       ...progress.map(({ name, detail }) => `${name} — ${detail}`),
+      ...(tally.length > listed.length ? [`And ${tally.length - listed.length} more`] : []),
     ].join('\n'),
   });
 
@@ -73,18 +88,22 @@ function Recap({ group, start, current }: { group: Group; start: string; current
     <>
       <Card>
         <T variant="heading">{dates}</T>
-        {goal ? <T color="inkSoft">{`Goal: ${goal.days} ${goal.days === 1 ? 'day' : 'days'} per person`}</T> : null}
-        {goal?.stake ? <T color="inkSoft">{`Friendly stake: ${goal.stake}`}</T> : null}
+        {goal ? <T color="textSecondary">{`Goal: ${goal.days} ${goal.days === 1 ? 'day' : 'days'} per person`}</T> : null}
+        {goal?.stake ? <T color="textSecondary">{`Friendly stake: ${goal.stake}`}</T> : null}
+        <T color="textSecondary" style={{ marginTop: space.xs }}>{summary}</T>
         {progress.map(({ uid, name, detail }) => (
           <View key={uid} style={[styles.row, { gap: space.md, justifyContent: 'space-between', marginTop: space.sm }]}>
             <T variant="bodyStrong" style={{ flex: 1 }}>{uid === me ? 'You' : name}</T>
-            <T color="inkSoft">{detail}</T>
+            <T color="textSecondary">{detail}</T>
           </View>
         ))}
+        {tally.length > listed.length ? (
+          <T color="textSecondary" style={{ marginTop: space.sm }}>And {tally.length - listed.length} more</T>
+        ) : null}
         <Button label="Share recap" kind="secondary" onPress={() => { void act(shareRecap); }} style={{ marginTop: space.md }} />
       </Card>
-      {current && group.ownerId === me ? (
-        <GoalForm key={JSON.stringify(goal)} value={goal} save={(value) => saveReadingGoal(db, group, start, value)} />
+      {current && admin ? (
+        <GoalForm key={JSON.stringify(goal)} value={goal} save={(value) => saveReadingGoal(db, group.id, start, value)} />
       ) : null}
     </>
   );

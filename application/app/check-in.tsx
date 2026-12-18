@@ -1,255 +1,212 @@
-import { useMemo, useState } from 'react';
-import { Alert, Image, Pressable, Switch, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
-import { checkIn, undoCheckIn } from '../src/backend/checkins.ts';
-import { LIMITS } from '../src/backend/types.ts';
-import { BOOKS, findBook, formatPassage, makePassage, nextPassage, type Passage } from '../src/domain/passages.ts';
-import { summarizePhotoPick } from '../src/domain/photos.ts';
-import { pickCheckInPhotos, type DraftPhoto } from '../src/photo.ts';
+import { getMyCheckIn } from '../src/backend/checkins.ts';
+import { LIMITS, type CheckIn } from '../src/backend/types.ts';
+import { addDays, type DayKey } from '../src/domain/dates.ts';
+import { makePassage, type Passage } from '../src/domain/passages.ts';
+import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
+import { choosePhoto } from '../src/photo.ts';
+import { dataUri } from '../src/phonePhotos.ts';
+import { useCheckInSharing } from '../src/CheckInSharing.tsx';
+import { PhotoPrivacyNotice } from '../src/PhotoPrivacyNotice.tsx';
+import { logQuietTime, photosToEdit, takeBackQuietTime, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
-import { radius, space } from '../src/theme.ts';
-import { Button, Card, Field, Icon, Screen, SectionTitle, T, styles, useTheme } from '../src/ui.tsx';
+import { palette, space } from '../src/theme.ts';
+import { Button, Field, GlassFill, Icon, Photo, Screen, SectionTitle, Segmented, T, styles } from '../src/ui.tsx';
 
-function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
-  const { palette } = useTheme();
-  const btn = (delta: number, icon: 'minus' | 'plus', disabled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label} ${delta > 0 ? 'up' : 'down'}`}
-      disabled={disabled}
-      onPress={() => onChange(value + delta)}
-      onLongPress={() => onChange(delta > 0 ? Math.min(max, value + 10) : Math.max(min, value - 10))}
-      style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: palette.cardAlt, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.35 : 1 }}
-    >
-      <Icon name={icon} size={16} />
-    </Pressable>
-  );
-  return (
-    <View style={{ flex: 1, alignItems: 'center' }}>
-      <T variant="label" color="inkSoft">{label}</T>
-      <View style={[styles.row, { gap: space.md, marginTop: space.sm }]}>
-        {btn(-1, 'minus', value <= min)}
-        <T variant="heading" style={{ minWidth: 36, textAlign: 'center' }}>{value}</T>
-        {btn(1, 'plus', value >= max)}
-      </View>
-    </View>
-  );
-}
+/** The remove button on a photo. */
+const REMOVE = 24;
+
+/** A day's quiet time as read from the server, none, or that it couldn't be read. */
+type Stored = { day: DayKey; checkIn: CheckIn | null } | { day: DayKey; failed: true };
 
 export default function CheckInScreen() {
-  const { readingBook, readingChapter } = useLocalSearchParams<{ readingBook?: string; readingChapter?: string }>();
-  const { db, me, today, todayCheckIn, myCheckIns, groups, groupToday } = useReady();
-  const { palette } = useTheme();
-  const lastPassage = myCheckIns.find((c) => c.day !== today && c.passage)?.passage ?? null;
+  const { db, me, today, myCheckIns, groups } = useReady();
+  const { plan: planGroup, readingBook, readingChapter } = useLocalSearchParams<{
+    plan?: string;
+    readingBook?: string;
+    readingChapter?: string;
+  }>();
+  const { stillHere, saving } = useLogScreen();
+  const yesterday = addDays(today, -1);
+  const [day, setDay] = useState<DayKey>(today);
+  // Opened from the Bible reader with the chapter just read.
   const fromReader = readingBook && readingChapter && /^\d{1,3}$/.test(readingChapter)
     ? makePassage(readingBook, Number(readingChapter))
     : null;
-  const start: Passage = fromReader ?? todayCheckIn?.passage ?? (lastPassage ? nextPassage(lastPassage) : { book: 'John', from: 1, to: 1 });
 
-  const [withPassage, setWithPassage] = useState(Boolean(fromReader) || !todayCheckIn || Boolean(todayCheckIn.passage));
-  const [book, setBook] = useState(start.book);
-  const [query, setQuery] = useState<string | null>(null);
-  const [from, setFrom] = useState(start.from);
-  const [to, setTo] = useState(start.to);
-  const [note, setNote] = useState(todayCheckIn?.note ?? '');
-  const [photos, setPhotos] = useState<DraftPhoto[]>(() =>
-    (todayCheckIn?.photos ?? []).map((base64, i) => ({ id: `saved-${i}`, base64 })),
-  );
-  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
-  const [share, setShare] = useState<string[]>(groups.map((g) => g.id));
+  const suggestion = suggestedReading(groups, myCheckIns, day, planGroup);
+
+  // The day's quiet time and its photos, read fresh. The app's own list may not have it yet,
+  // for example when a reminder opens the app here, and saving before it's read could replace it.
+  const [stored, setStored] = useState<Stored | null>(null);
+  const [photos, setPhotos] = useState<EditPhoto[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const found = await getMyCheckIn(db, me, day);
+      // Load the exact shared photos before enabling edits.
+      return { found, kept: await photosToEdit(db, me, found) };
+    })().then(
+      ({ found, kept }) => {
+        if (!live) return;
+        setPhotos(kept);
+        setStored({ day, checkIn: found });
+      },
+      () => {
+        if (live) setStored({ day, failed: true });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [db, me, day, attempt]);
+  const ready = stored?.day === day && 'checkIn' in stored ? stored : null;
+  const failed = stored?.day === day && 'failed' in stored;
+  const cached = myCheckIns.find((c) => c.day === day) ?? null;
+  // What the fields start from: the stored quiet time once it's read, the app's copy until then.
+  const base = ready ? ready.checkIn : cached;
+  // The app's copy also has it straight after a save on this screen.
+  const existing = base ?? cached;
+
+  // What you've changed. The other fields follow `base`, so they fill in when it's read.
+  const [edits, setEdits] = useState<{ passages?: Passage[]; note?: string }>({});
+  const startingPassages = (): Passage[] => {
+    const kept = base?.passages ?? [];
+    if (day !== today) return kept;
+    if (!fromReader) return base ? kept : suggestion;
+    const already = kept.some((p) => p.book === fromReader.book && p.from <= fromReader.from && fromReader.from <= p.to);
+    return already ? kept : [...kept, fromReader].slice(0, LIMITS.passages);
+  };
+  const passages = edits.passages ?? startingPassages();
+  const note = edits.note ?? base?.note ?? '';
   const [busy, setBusy] = useState<string | null>(null);
+  // Log taps without a passage, to point at the Passage section.
+  // Keep privacy edits available on existing entries saved without a passage.
+  // A cached entry alone is not enough to waive the new-entry requirement.
+  const needsPassage = passages.length === 0 && ready?.checkIn?.passages.length !== 0;
+  const [attention, setAttention] = useState(0);
 
-  const chapters = findBook(book)?.chapters ?? 1;
-  const matches = useMemo(() => {
-    if (query === null) return [];
-    const q = query.trim().toLowerCase();
-    return BOOKS.filter((b) => !q || b.name.toLowerCase().includes(q) || b.name.toLowerCase().replace(/\s/g, '').startsWith(q.replace(/\s/g, ''))).slice(0, 8);
-  }, [query]);
+  const sharing = useCheckInSharing(day, !!busy);
 
-  const chooseBook = (name: string) => {
-    setBook(name);
-    setQuery(null);
-    setFrom(1);
-    setTo(1);
+  const switchDay = (next: DayKey) => {
+    if (busy || next === day) return;
+    setStored(null);
+    setPhotos([]);
+    sharing.resetDay();
+    setDay(next);
+    setEdits({});
   };
 
-  const passage = withPassage ? makePassage(book, from, Math.max(from, to)) : null;
+  const save = () => sharing.submit(async value => {
+    const logged = await saving(() => logQuietTime(db, me, { day, passages, note: note.trim() || null, photos }, value));
+    if (logged.missed.length === 0) {
+      if (stillHere()) router.back();
+      return logged.missed;
+    }
+    // Saved, but not everywhere: the screen now shows what's saved, to try those groups again.
+    setEdits({ passages, note });
+    setPhotos(logged.photos);
+    tellMissed(logged, groups);
+    return logged.missed;
+  }, (b) => setBusy(b ? 'save' : null));
 
-  const save = () =>
+  const addPhoto = (source: 'camera' | 'library') =>
     act(async () => {
-      await checkIn(db, me, { day: today, passage, note: note.trim() || null, photos: photos.map((p) => p.base64) }, share);
-      router.back();
-    }, (b) => setBusy(b ? 'save' : null));
-
-  const addPhotos = (source: 'camera' | 'library') =>
-    act(async () => {
-      setPhotoNotice(null);
-      const result = await pickCheckInPhotos(source, photos);
-      if (result.status === 'denied') {
-        Alert.alert(
-          result.source === 'camera' ? 'Camera access' : 'Photo library access',
-          result.source === 'camera'
-            ? 'Turn on camera access for Lamplight in Settings to take photos here.'
-            : 'Turn on photo access for Lamplight in Settings to add photos here.',
-        );
-        return;
-      }
-      if (result.status === 'limit-reached') {
-        setPhotoNotice(`Up to ${LIMITS.maxPhotos} photos per check-in.`);
-        return;
-      }
-      if (result.status === 'ok') {
-        setPhotos(result.photos);
-        setPhotoNotice(summarizePhotoPick(result));
-      }
+      const p = await choosePhoto(source);
+      if (p) setPhotos((list) => [...list, { uri: dataUri(p) }].slice(0, LIMITS.photos));
     }, (b) => setBusy(b ? 'photo' : null));
 
-  const removePhoto = (id: string) => {
-    setPhotos((prev) => prev.filter((item) => item.id !== id));
-    setPhotoNotice(null);
-  };
-
   const undo = () =>
-    confirm('Take back today’s check-in?', 'It comes off your groups and your streak goes back to yesterday’s count.', 'Take back', () =>
+    confirm(`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time?`, 'It comes off your groups and your streak is counted again.', 'Take back', () =>
       act(async () => {
-        const sharedIn = groups.filter((g) => (groupToday[g.id] ?? []).some((c) => c.uid === me)).map((g) => g.id);
-        await undoCheckIn(db, me, today, sharedIn);
-        router.back();
+        await takeBackQuietTime(db, me, day, groups.map((g) => g.id));
+        if (stillHere()) router.back();
       }, (b) => setBusy(b ? 'undo' : null)),
     );
 
   return (
     <Screen padTop={false}>
-      <Card>
-        <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          <T variant="bodyStrong">What did you read?</T>
-          <Switch value={withPassage} onValueChange={setWithPassage} trackColor={{ true: palette.lamp }} accessibilityLabel="Include a passage" />
-        </View>
-        {withPassage ? (
-          <>
-            <Field
-              label="Book"
-              value={query ?? book}
-              onFocus={() => setQuery('')}
-              onChangeText={setQuery}
-              onBlur={() => setTimeout(() => setQuery(null), 150)}
-              placeholder="Search books"
-              autoCorrect={false}
-            />
-            {matches.length > 0 ? (
-              <View style={{ marginTop: space.xs, borderRadius: radius.md, overflow: 'hidden' }}>
-                {matches.map((b) => (
-                  <Pressable
-                    key={b.name}
-                    accessibilityRole="button"
-                    onPress={() => chooseBook(b.name)}
-                    style={({ pressed }) => [styles.row, { justifyContent: 'space-between', padding: space.md, backgroundColor: pressed ? palette.cardAlt : palette.card }]}
-                  >
-                    <T>{b.name}</T>
-                    <T variant="caption" color="inkFaint">{b.chapters} ch</T>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-            {chapters > 1 ? (
-              <View style={[styles.row, { marginTop: space.lg }]}>
-                <Stepper label="From chapter" value={from} min={1} max={chapters} onChange={(n) => { setFrom(n); if (to < n) setTo(n); }} />
-                <Stepper label="To chapter" value={Math.max(from, to)} min={from} max={chapters} onChange={setTo} />
-              </View>
-            ) : null}
-            {passage ? <T variant="heading" align="center" color="lampText" style={{ marginTop: space.lg }}>{formatPassage(passage)}</T> : null}
-          </>
-        ) : (
-          <T color="inkSoft" style={{ marginTop: space.sm }}>Your check-in counts for today with or without a passage.</T>
-        )}
-      </Card>
+      <Segmented
+        value={day}
+        options={[
+          { value: today, label: 'Today' },
+          { value: yesterday, label: 'Yesterday' },
+        ]}
+        onChange={switchDay}
+      />
+      {day === yesterday && !existing ? (
+        <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>Forgot to check in yesterday? Add it here and your streak counts it.</T>
+      ) : null}
+
+      <PassageEditor passages={passages} onChange={(next) => setEdits((e) => ({ ...e, passages: next }))} suggested={suggestion[0] ?? null} attention={attention} />
 
       <Field
-        label="A thought to share (optional)"
+        label="What stood out to you?"
         value={note}
-        onChangeText={setNote}
-        placeholder="What stood out to you?"
+        onChangeText={(next) => setEdits((e) => ({ ...e, note: next }))}
+        placeholder="Optional"
         multiline
         maxLength={LIMITS.note}
         style={{ minHeight: 110, textAlignVertical: 'top' }}
       />
 
-      <SectionTitle>{`Photos · ${photos.length} of ${LIMITS.maxPhotos}`}</SectionTitle>
-      {photos.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.sm }}>
-          {photos.map((item, index) => (
-            <View
-              key={item.id}
-              style={{
-                width: photos.length === 1 ? '100%' : '48%',
-                flexGrow: photos.length === 1 ? 0 : 1,
-                borderRadius: radius.md,
-                overflow: 'hidden',
-                backgroundColor: palette.cardAlt,
-              }}
-            >
-              <Image
-                accessibilityLabel={`Selected photo ${index + 1} of ${photos.length}`}
-                source={{ uri: `data:image/jpeg;base64,${item.base64}` }}
-                style={{ width: '100%', height: photos.length === 1 ? 180 : 116 }}
-                resizeMode="cover"
-              />
+      <SectionTitle>Photos</SectionTitle>
+      <PhotoPrivacyNotice />
+      {ready && photos.length ? (
+        <View style={[styles.row, { gap: space.xs, alignItems: 'flex-start' }]}>
+          {photos.map((p, i) => (
+            <View key={`${i}-${p.slot ?? 'new'}-${p.uri.length}`} style={{ flex: 1 }}>
+              <Photo uri={p.uri} height={photos.length === 1 ? 220 : 150} />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Remove photo ${index + 1} of ${photos.length}`}
+                accessibilityLabel={`Remove photo ${i + 1}`}
                 hitSlop={8}
-                onPress={() => removePhoto(item.id)}
-                style={{
-                  position: 'absolute',
-                  top: space.xs,
-                  right: space.xs,
-                  width: 30,
-                  height: 30,
-                  borderRadius: 15,
-                  backgroundColor: palette.night,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
+                onPress={() => setPhotos((list) => list.filter((_, j) => j !== i))}
+                style={{ position: 'absolute', top: space.xs, right: space.xs, borderRadius: REMOVE / 2, width: REMOVE, height: REMOVE, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
               >
-                <Icon name="xmark" size={14} color="onNight" />
+                <GlassFill corner={REMOVE / 2} dark interactive tint={palette.scrim} fallback={palette.scrim} />
+                <Icon name="xmark" size={12} color="surface" />
               </Pressable>
             </View>
           ))}
         </View>
       ) : null}
-      {photos.length < LIMITS.maxPhotos ? (
-        <View style={[styles.row, { gap: space.sm }]}>
-          <Button label="Camera" icon="camera" kind="secondary" busy={busy === 'photo'} onPress={() => addPhotos('camera')} style={{ flex: 1 }} />
-          <Button label="Library" icon="photo" kind="secondary" busy={busy === 'photo'} onPress={() => addPhotos('library')} style={{ flex: 1 }} />
+      {ready && photos.length < LIMITS.photos ? (
+        <View style={[styles.row, { gap: space.sm, marginTop: photos.length ? space.sm : 0 }]}>
+          <Button label="Camera" icon="camera" kind="secondary" busy={busy === 'photo'} onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
+          <Button label="Library" icon="photo" kind="secondary" busy={busy === 'photo'} onPress={() => addPhoto('library')} style={{ flex: 1 }} />
         </View>
-      ) : (
-        <T variant="caption" color="inkSoft">{`Limit of ${LIMITS.maxPhotos} photos reached.`}</T>
-      )}
-      {photoNotice ? <T variant="caption" color="lampText" style={{ marginTop: space.xs }}>{photoNotice}</T> : null}
-
-      {groups.length > 0 ? (
-        <>
-          <SectionTitle>Share with</SectionTitle>
-          <Card>
-            {groups.map((g) => (
-              <View key={g.id} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.xs }]}>
-                <T style={{ flex: 1 }} numberOfLines={1}>{g.name}</T>
-                <Switch
-                  value={share.includes(g.id)}
-                  onValueChange={(on) => setShare((s) => (on ? [...s, g.id] : s.filter((x) => x !== g.id)))}
-                  trackColor={{ true: palette.lamp }}
-                  accessibilityLabel={`Share with ${g.name}`}
-                />
-              </View>
-            ))}
-            <T variant="caption" color="inkFaint" style={{ marginTop: space.sm }}>Friends see every check-in on your profile.</T>
-          </Card>
-        </>
       ) : null}
 
-      <Button label={todayCheckIn ? 'Save changes' : 'Check in'} icon="checkmark" busy={busy === 'save'} onPress={save} style={{ marginTop: space.xl }} />
-      {todayCheckIn ? <Button label="Take back today’s check-in" kind="danger" busy={busy === 'undo'} onPress={undo} style={{ marginTop: space.sm }} /> : null}
+      {sharing.controls}
+
+      {failed ? (
+        <View style={[styles.row, { gap: space.sm, marginTop: space.xl }]}>
+          <T color="textSecondary" style={{ flex: 1 }}>Couldn’t load this day’s quiet time.</T>
+          <Button
+            label="Try again"
+            kind="quiet"
+            onPress={() => {
+              setStored(null);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        </View>
+      ) : null}
+      <Button
+        label={existing ? 'Save changes' : 'Log'}
+        icon="checkmark"
+        busy={busy === 'save'}
+        disabled={!ready || !sharing.ready || !!busy || needsPassage}
+        onDisabledPress={ready && sharing.ready && !busy && needsPassage ? () => setAttention((n) => n + 1) : undefined}
+        onPress={save}
+        style={{ marginTop: failed ? space.sm : space.xl }}
+      />
+      {existing ? <Button label={`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time`} kind="danger" busy={busy === 'undo'} disabled={!!busy || !ready} onPress={undo} style={{ marginTop: space.sm }} /> : null}
     </Screen>
   );
 }

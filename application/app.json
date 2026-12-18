@@ -1,16 +1,16 @@
 {
   "expo": {
-    "name": "Lamplight",
+    "name": "Wellspring",
     "slug": "lamplight",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "lamplight",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.nmapaye.lamplight",
-      "buildNumber": "1",
+      "buildNumber": "6",
       "appleTeamId": "72DC9RVDYJ",
       "usesAppleSignIn": true,
       "entitlements": {
@@ -42,7 +42,37 @@
             "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
           },
           {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailsOrTextMessages",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          },
+          {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeContacts",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeProductInteraction",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeSensitiveInfo",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherDataTypes",
             "NSPrivacyCollectedDataTypeLinked": true,
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
@@ -72,24 +102,33 @@
       "expo-router",
       "expo-apple-authentication",
       "./plugins/withoutPushEntitlement.js",
+      "./plugins/withReleaseEnvCheck.js",
       "expo-notifications",
       "@react-native-community/datetimepicker",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Lamplight uses your photos when you add one to a check-in.",
-          "cameraPermission": "Lamplight uses the camera when you take a photo for a check-in.",
-          "microphonePermission": false
+          "photosPermission": "Wellspring opens your photos when you choose one for your quiet time, group chat, profile or group.",
+          "cameraPermission": "Wellspring uses the camera to take photos for your quiet time, group chat, profile or group.",
+          "microphonePermission": "Wellspring doesn't record sound. The camera only takes photos."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Wellspring uses the camera to take photos for your quiet time, group chat, profile or group.",
+          "microphonePermission": "Wellspring doesn't record sound. The camera only takes photos.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
         }
       ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FAF6EF",
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 120,
-          "resizeMode": "contain",
-          "dark": { "backgroundColor": "#11131F", "image": "./assets/splash-icon.png" }
+          "backgroundColor": "#EAF6FC",
+          "image": "./assets/launch-background.png",
+          "enableFullScreenImage_legacy": true,
+          "resizeMode": "cover"
         }
       ],
       "@bacons/apple-targets",

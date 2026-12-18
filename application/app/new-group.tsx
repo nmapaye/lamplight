@@ -2,18 +2,20 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { act } from '../src/act.ts';
 import { createGroup } from '../src/backend/groups.ts';
-import { MAX_GROUP_NAME, MAX_GROUP_SIZE } from '../src/domain/groups.ts';
+import type { JoinMode } from '../src/backend/types.ts';
+import { MAX_GROUP_NAME } from '../src/domain/groups.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
-import { Button, Field, Screen, T } from '../src/ui.tsx';
+import { Button, Field, Screen, Segmented, T } from '../src/ui.tsx';
 
 export default function NewGroup() {
-  const { db, me } = useReady();
+  const { db, meNamed } = useReady();
   const [name, setName] = useState('');
+  const [joinMode, setJoinMode] = useState<JoinMode>('open');
   const [busy, setBusy] = useState(false);
   const create = () =>
     act(async () => {
-      const group = await createGroup(db, me, name);
+      const group = await createGroup(db, meNamed, { name, joinMode });
       router.dismiss();
       router.push(`/group/${group.id}`);
       router.push(`/group/${group.id}/add`);
@@ -21,7 +23,7 @@ export default function NewGroup() {
 
   return (
     <Screen padTop={false}>
-      <T color="inkSoft">Groups hold up to {MAX_GROUP_SIZE} people. Next you’ll add friends or share a code.</T>
+      <T color="textSecondary">Groups have no size limit. Next you’ll add friends or share a code.</T>
       <Field
         label="Group name"
         value={name}
@@ -32,6 +34,20 @@ export default function NewGroup() {
         returnKeyType="done"
         onSubmitEditing={() => name.trim() && create()}
       />
+      <T variant="label" color="textSecondary" style={{ marginTop: space.lg }}>Who can join</T>
+      <Segmented
+        value={joinMode}
+        options={[
+          { value: 'open', label: 'Anyone with the code' },
+          { value: 'approval', label: 'Admins approve' },
+        ]}
+        onChange={setJoinMode}
+      />
+      <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>
+        {joinMode === 'open'
+          ? 'People with the code or invite link join right away.'
+          : 'People with the code send a request, and any admin lets them in.'}
+      </T>
       <Button label="Create group" onPress={create} busy={busy} disabled={!name.trim()} style={{ marginTop: space.xl }} />
     </Screen>
   );

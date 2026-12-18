@@ -40,6 +40,10 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# The website, built by scripts/build-site.ts, and Firebase Hosting's deploy cache
+/build
+.firebase/
+
 # generated native folders
 /ios
 /android

@@ -2,7 +2,7 @@
 module.exports = (config) => ({
   type: 'widget',
   name: 'LamplightWidget',
-  displayName: 'Lamplight',
+  displayName: 'Wellspring',
   bundleIdentifier: '.widget',
   icon: '../../assets/icon.png',
   deploymentTarget: '17.0',

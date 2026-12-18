@@ -27,18 +27,28 @@ export type InviteLink = { kind: 'group' | 'friend'; code: string };
 
 export const LINK_SCHEME = 'lamplight';
 
-export function inviteLink(kind: InviteLink['kind'], code: string): string {
-  return `${LINK_SCHEME}://${kind === 'group' ? 'join' : 'friend'}/${code}`;
+/**
+ * A link that opens Wellspring on the join or add-friend screen. With a web host (the project's
+ * Firebase Hosting site), the link is https, so it works as a universal link when the app is
+ * installed and as a page with the code and the TestFlight link when it isn't.
+ */
+export function inviteLink(kind: InviteLink['kind'], code: string, host?: string | null): string {
+  const path = `${kind === 'group' ? 'join' : 'friend'}/${code}`;
+  return host ? `https://${host}/${path}` : `${LINK_SCHEME}://${path}`;
 }
 
-/** Reads a pasted link or a bare code. A bare code is returned with kind `null`. */
+/** Reads a pasted link (lamplight:// or https) or a bare code. A bare code is returned with kind `null`. */
 export function parseInvite(input: string): { kind: InviteLink['kind'] | null; code: string } | null {
   const trimmed = input.trim();
-  const link = /^lamplight:\/\/(join|friend)\/([A-Za-z0-9-]+)\/?$/i.exec(trimmed);
+  const link =
+    /^lamplight:\/\/(join|friend)\/([A-Za-z0-9-]+)\/?$/i.exec(trimmed) ??
+    /^https:\/\/[A-Za-z0-9.-]+\/(join|friend)\/([A-Za-z0-9-]+)\/?(?:[?#].*)?$/i.exec(trimmed);
   if (link) {
     const code = normalizeCode(link[2]);
     return isValidCode(code) ? { kind: link[1].toLowerCase() === 'join' ? 'group' : 'friend', code } : null;
   }
-  const code = normalizeCode(trimmed);
+  // A pasted invite message: take the code after "code:".
+  const labelled = /code:?\s*([A-Za-z0-9]{3}[\s-]?[A-Za-z0-9]{3})\b/i.exec(trimmed);
+  const code = normalizeCode(labelled ? labelled[1] : trimmed);
   return isValidCode(code) ? { kind: null, code } : null;
 }

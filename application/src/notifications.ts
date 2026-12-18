@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { parseDayKey } from './domain/dates.ts';
-import { DEFAULT_REMINDER, parseTime, reminderDays, type ReminderPrefs } from './domain/reminders.ts';
+import { DEFAULT_REMINDER, RECAP_TIME, parseTime, reminderDays, weeklyRecap, type ReminderPrefs } from './domain/reminders.ts';
 import type { DayKey } from './domain/dates.ts';
 
 const PREFS_KEY = 'lamplight.reminder';
@@ -46,7 +46,7 @@ export async function requestPermission(): Promise<boolean> {
 }
 
 function reminderBody(groupNames: readonly string[]): string {
-  if (groupNames.length === 0) return 'Open Lamplight and check in when you finish today’s reading.';
+  if (groupNames.length === 0) return 'Open Wellspring and check in when you finish today’s reading.';
   if (groupNames.length === 1) return `${groupNames[0]} is reading today. Check in when you finish.`;
   return `Your groups are reading today. Check in when you finish.`;
 }
@@ -58,7 +58,10 @@ export async function scheduleReminders(input: {
   checkedInDays: ReadonlySet<DayKey>;
   groupNames: readonly string[];
 }): Promise<number> {
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  const pending = await Notifications.getAllScheduledNotificationsAsync();
+  for (const n of pending) {
+    if (n.identifier.startsWith('reminder-')) await Notifications.cancelScheduledNotificationAsync(n.identifier);
+  }
   if (!input.prefs.enabled) return 0;
   const permission = await Notifications.getPermissionsAsync();
   if (!permission.granted) return 0;
@@ -82,4 +85,30 @@ export async function scheduleReminders(input: {
     });
   }
   return days.length;
+}
+
+const RECAP_ID = 'weekly-recap';
+
+/** Cancels every reminder and recap queued on this phone, as when you sign out. */
+export async function cancelAllNotifications(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+}
+
+/** Schedules Sunday evening's recap of the week, replacing the one already queued. */
+export async function scheduleWeeklyRecap(input: { enabled: boolean; today: DayKey; days: readonly DayKey[] }): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(RECAP_ID).catch(() => undefined);
+  if (!input.enabled) return;
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) return;
+  const now = new Date();
+  const recap = weeklyRecap(input.today, now.getHours() * 60 + now.getMinutes(), input.days);
+  const { hour, minute } = parseTime(RECAP_TIME);
+  const date = parseDayKey(recap.day);
+  date.setHours(hour, minute, 0, 0);
+  if (date.getTime() <= now.getTime()) return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: RECAP_ID,
+    content: { title: 'Your week in Wellspring', body: recap.body, data: { url: 'lamplight://' } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date },
+  });
 }

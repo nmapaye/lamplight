@@ -6,13 +6,15 @@ import { checkInHistory, type HistoryCursor } from '../src/backend/checkins.ts';
 import type { CheckIn } from '../src/backend/types.ts';
 import { CheckInCard } from '../src/components.tsx';
 import { isDayKey, parseDayKey } from '../src/domain/dates.ts';
-import { formatPassage } from '../src/domain/passages.ts';
+import { formatPassages } from '../src/domain/passages.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
-import { Button, Card, PhotoGrid, T } from '../src/ui.tsx';
+import { CheckInPhotos } from '../src/CheckInPhotos.tsx';
+import { reportScroll } from '../src/onScreen.ts';
+import { Button, Card, T } from '../src/ui.tsx';
 
 function HistoryList({ groupId }: { groupId?: string }) {
-  const { db, me, today, nameOf, loadProfiles } = useReady();
+  const { db, me, today, blocked, nameOf, loadProfiles } = useReady();
   const [items, setItems] = useState<CheckIn[]>([]);
   const [next, setNext] = useState<HistoryCursor | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -60,32 +62,37 @@ function HistoryList({ groupId }: { groupId?: string }) {
 
   return (
     <FlatList
-      data={items}
+      data={items.filter((item) => !blocked.has(item.uid))}
       keyExtractor={(item) => item.id}
-      contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl }}
+      contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl }}
+      // Starts below the see-through header, as Screen does.
+      contentInsetAdjustmentBehavior="automatic"
+      // Photos load as they scroll into view.
+      onScroll={reportScroll}
+      scrollEventThrottle={100}
       onRefresh={loaded ? () => void load(null) : undefined}
       refreshing={refreshing}
-      ListEmptyComponent={error ? undefined : <T color="inkSoft">{loaded ? 'No check-ins yet.' : 'Loading history…'}</T>}
+      ListEmptyComponent={error ? undefined : <T color="textSecondary">{loaded ? 'No quiet times yet.' : 'Loading history…'}</T>}
       renderItem={({ item }) => (
         <View>
-          <T variant="caption" color="inkSoft" style={{ marginTop: space.md }}>
+          <T variant="caption" color="textSecondary" style={{ marginTop: space.md }}>
             {isDayKey(item.day) ? parseDayKey(item.day).toLocaleDateString(undefined, { dateStyle: 'long' }) : item.day}
           </T>
           {groupId ? (
             <CheckInCard db={db} checkIn={item} groupId={groupId} me={me} today={today} nameOf={nameOf} />
           ) : (
             <Card>
-              {item.passage ? <T variant="heading">{formatPassage(item.passage)}</T> : null}
-              {item.photos.length > 0 ? <View style={{ marginTop: item.passage ? space.sm : 0 }}><PhotoGrid photos={item.photos} /></View> : null}
-              {item.note ? <T style={{ marginTop: item.passage || item.photos.length > 0 ? space.sm : 0 }}>{item.note}</T> : null}
+              {item.passages.length ? <T variant="heading">{formatPassages(item.passages)}</T> : null}
+              {item.note ? <T>{item.note}</T> : null}
+              <CheckInPhotos checkIn={item} />
             </Card>
           )}
         </View>
       )}
       ListFooterComponent={next || error ? (
         <View style={{ marginTop: space.md }}>
-          {error ? <T color="inkSoft">{error}</T> : null}
-          <Button label={error ? 'Try again' : 'Load older check-ins'} kind="secondary" busy={busy} onPress={() => void load(error ? retryCursor : next)} />
+          {error ? <T color="textSecondary">{error}</T> : null}
+          <Button label={error ? 'Try again' : 'Load older'} kind="secondary" busy={busy} onPress={() => void load(error ? retryCursor : next)} />
         </View>
       ) : undefined}
     />
@@ -100,7 +107,7 @@ export default function HistoryScreen() {
     <>
       <Stack.Screen options={{ title: group ? `${group.name} history` : 'Reading history' }} />
       {groupId && !group ? (
-        <T color="inkSoft" style={{ padding: space.lg }}>This group is unavailable.</T>
+        <T color="textSecondary" style={{ padding: space.lg }}>This group is unavailable.</T>
       ) : (
         <HistoryList key={groupId ?? me} groupId={groupId} />
       )}

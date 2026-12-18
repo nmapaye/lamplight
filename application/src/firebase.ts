@@ -20,6 +20,9 @@ const emulatorHost = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST;
 
 export const isConfigured = Boolean(config.apiKey && config.projectId && config.appId);
 
+/** A development build against the local emulators, where test sign-ins are allowed. */
+export const isLocalSandbox = __DEV__ && Boolean(emulatorHost);
+
 type Backend = { app: FirebaseApp; auth: Auth; db: Firestore };
 let backend: Backend | null = null;
 
@@ -41,7 +44,8 @@ export function firebase(): Backend {
     auth = getAuth(app);
   }
   const db = initializeFirestore(app, { ignoreUndefinedProperties: true });
-  if (emulatorHost && fresh) {
+  // Only a development build talks to the emulators, whatever .env says.
+  if (isLocalSandbox && fresh) {
     connectAuthEmulator(auth, `http://${emulatorHost}:9099`, { disableWarnings: true });
     connectFirestoreEmulator(db, emulatorHost, 8080);
   }

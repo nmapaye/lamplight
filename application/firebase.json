@@ -3,6 +3,16 @@
     "rules": "firebase/firestore.rules",
     "indexes": "firebase/firestore.indexes.json"
   },
+  "hosting": {
+    "public": "build/site",
+    "predeploy": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-site.ts",
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "rewrites": [
+      { "source": "/join/**", "destination": "/join.html" },
+      { "source": "/friend/**", "destination": "/join.html" }
+    ]
+  },
   "emulators": {
     "auth": { "port": 9099 },
     "firestore": { "port": 8080 },

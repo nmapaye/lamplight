@@ -77,3 +77,37 @@ export function relativeDay(key: DayKey, today: DayKey): string {
   const d = toUtc(key);
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
+
+/** "Mar 4". */
+export function shortDate(key: DayKey): string {
+  const d = toUtc(key);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+/** A calendar month as YYYY-MM. */
+export type MonthKey = string;
+
+export function monthOf(day: DayKey): MonthKey {
+  return day.slice(0, 7);
+}
+
+export function addMonths(month: MonthKey, count: number): MonthKey {
+  const [y, m] = month.split('-').map(Number);
+  const index = y * 12 + (m - 1) + count;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Weekday initials in display order, Sunday first. */
+export const WEEK_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
+
+/** A Sunday-first month grid. Null fills the cells outside the month. */
+export function monthGrid(month: MonthKey): (DayKey | null)[][] {
+  const first = `${month}-01`;
+  const length = daysBetween(first, `${addMonths(month, 1)}-01`);
+  const cells: (DayKey | null)[] = [
+    ...Array.from({ length: weekday(first) }, () => null),
+    ...Array.from({ length }, (_, i) => addDays(first, i)),
+  ];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, row) => cells.slice(row * 7, row * 7 + 7));
+}

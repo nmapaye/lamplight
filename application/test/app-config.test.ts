@@ -35,7 +35,7 @@ test('the privacy manifest lists what the app keeps and why it reads defaults', 
   const manifest = app.ios.privacyManifests;
   assert.equal(manifest.NSPrivacyTracking, false);
   const collected = manifest.NSPrivacyCollectedDataTypes.map((t: { NSPrivacyCollectedDataType: string }) => t.NSPrivacyCollectedDataType);
-  for (const kind of ['Name', 'UserID', 'PhotosorVideos', 'OtherUserContent']) {
+  for (const kind of ['Name', 'UserID', 'PhotosorVideos', 'EmailsOrTextMessages', 'OtherUserContent']) {
     assert.ok(collected.includes(`NSPrivacyCollectedDataType${kind}`), kind);
   }
   const defaults = manifest.NSPrivacyAccessedAPITypes.find(

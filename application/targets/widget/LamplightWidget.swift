@@ -34,7 +34,7 @@ struct StreakLabel: View {
   let count: Int
   var body: some View {
     HStack(spacing: 3) {
-      Image(systemName: "flame.fill").foregroundStyle(count > 0 ? Color("$accent") : Color("inkSoft"))
+      Image(systemName: "leaf.fill").foregroundStyle(count > 0 ? Color("done") : Color("inkSoft"))
       Text("\(count)").font(.system(.headline, design: .rounded)).foregroundStyle(Color("ink"))
     }
   }
@@ -47,14 +47,14 @@ struct GroupBar: View {
       HStack {
         Text(group.name).font(.caption.weight(.semibold)).foregroundStyle(Color("ink")).lineLimit(1)
         Spacer(minLength: 4)
-        Text("\(group.read)/\(group.total)").font(.caption2.monospacedDigit()).foregroundStyle(Color("inkSoft"))
+        Text(group.readOfTotal).font(.caption2.monospacedDigit()).foregroundStyle(Color("inkSoft"))
       }
       GeometryReader { geo in
         ZStack(alignment: .leading) {
           Capsule().fill(Color("track"))
           Capsule()
-            .fill(group.read == group.total && group.total > 0 ? Color("done") : Color("$accent"))
-            .frame(width: group.total == 0 ? 0 : geo.size.width * CGFloat(group.read) / CGFloat(group.total))
+            .fill(group.everyoneRead ? Color("done") : Color("$accent"))
+            .frame(width: geo.size.width * CGFloat(group.share))
         }
       }
       .frame(height: 6)
@@ -77,8 +77,8 @@ struct StatusLine: View {
 struct SetupView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Image(systemName: "flame.fill").foregroundStyle(Color("$accent"))
-      Text("Open Lamplight to start your streak").font(.caption).foregroundStyle(Color("ink"))
+      Image(systemName: "leaf.fill").foregroundStyle(Color("done"))
+      Text("Open Wellspring to start your streak").font(.caption).foregroundStyle(Color("ink"))
     }
   }
 }
@@ -90,14 +90,14 @@ struct SmallView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text("Lamplight").font(.caption2.weight(.bold)).foregroundStyle(Color("inkSoft"))
+        Text("Wellspring").font(.caption2.weight(.bold)).foregroundStyle(Color("inkSoft"))
         Spacer()
         StreakLabel(count: s.myStreak)
       }
       Spacer(minLength: 0)
       if let g = s.groups.first {
         Text(g.name).font(.caption2).foregroundStyle(Color("inkSoft")).lineLimit(1)
-        Text("\(g.read) of \(g.total) read").font(.headline).foregroundStyle(Color("ink"))
+        Text("\(g.readOfTotal) read").font(.headline).foregroundStyle(Color("ink"))
       } else {
         Text("Day \(max(s.myStreak, s.checkedIn ? 1 : 0))").font(.headline).foregroundStyle(Color("ink"))
       }
@@ -139,7 +139,7 @@ struct CircularView: View {
     ZStack {
       AccessoryWidgetBackground()
       VStack(spacing: 0) {
-        Image(systemName: s.checkedIn ? "checkmark" : "flame.fill").font(.caption)
+        Image(systemName: s.checkedIn ? "checkmark" : "leaf.fill").font(.caption)
         Text("\(s.myStreak)").font(.system(.title3, design: .rounded).weight(.bold))
       }
     }
@@ -151,11 +151,11 @@ struct RectangularView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 4) {
-        Image(systemName: "flame.fill")
+        Image(systemName: "leaf.fill")
         Text("\(s.myStreak)-day streak").font(.headline)
       }
       if let g = s.groups.first {
-        Text("\(g.name): \(g.read)/\(g.total) read").font(.caption).lineLimit(1)
+        Text("\(g.name): \(g.readOfTotal) read").font(.caption).lineLimit(1)
       }
       Text(s.checkedIn ? "You read today" : "Tap to check in").font(.caption2)
     }
@@ -175,7 +175,7 @@ struct WidgetView: View {
         case .accessoryCircular: CircularView(s: s)
         case .accessoryRectangular: RectangularView(s: s)
         case .accessoryInline:
-          Label(s.checkedIn ? "\(s.myStreak) days · read today" : "\(s.myStreak) days · check in", systemImage: "flame.fill")
+          Label(s.checkedIn ? "\(s.myStreak) days · read today" : "\(s.myStreak) days · check in", systemImage: "leaf.fill")
         default: SmallView(s: s)
         }
       } else {

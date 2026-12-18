@@ -16,11 +16,13 @@ export function extendStreak(streak: Streak | null | undefined, day: DayKey): St
   return { count: 1, lastDay: day };
 }
 
-/** The streak as shown today: it stays alive through today while yesterday was done. */
+/**
+ * The streak as shown today: it stays alive through today while yesterday was done. A last day
+ * after today (checked in further east, then travelled west) still counts.
+ */
 export function liveStreak(streak: Streak | null | undefined, today: DayKey): number {
   if (!streak?.lastDay) return 0;
-  const gap = daysBetween(streak.lastDay, today);
-  return gap === 0 || gap === 1 ? streak.count : 0;
+  return daysBetween(streak.lastDay, today) <= 1 ? streak.count : 0;
 }
 
 /** Consecutive days in `days` ending today, or ending yesterday when today is still open. */
@@ -33,4 +35,12 @@ export function streakFromDays(days: Iterable<DayKey>, today: DayKey): number {
     cursor = addDays(cursor, -1);
   }
   return count;
+}
+
+/** Streak lengths worth celebrating. */
+export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365, 500, 1000] as const;
+
+/** The milestone reached exactly at `count`, or null. */
+export function milestoneAt(count: number): number | null {
+  return (MILESTONES as readonly number[]).includes(count) ? count : null;
 }

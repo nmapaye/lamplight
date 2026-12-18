@@ -1,113 +1,184 @@
+// Main: this week, your pinned groups, your QT calendar, the Bible and this month's insights.
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { GroupCard, StreakBadge, WeekStrip } from '../../src/components.tsx';
-import { weekOf } from '../../src/domain/dates.ts';
-import { formatPassage } from '../../src/domain/passages.ts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { act } from '../../src/act.ts';
+import type { MyGroup } from '../../src/backend/groups.ts';
+import { setPinnedGroups } from '../../src/backend/settings.ts';
+import { EmptyGroupsCard, GroupCard, useAddGroupSheet, useOpenReading } from '../../src/components.tsx';
+import { monthOf, weekOf } from '../../src/domain/dates.ts';
+import { shownGroupIds, togglePin } from '../../src/domain/groups.ts';
+import { myDayMissed } from '../../src/domain/completion.ts';
+import { monthInsights } from '../../src/domain/insights.ts';
+import { formatPassage, formatPassages, nextPassage, type Passage } from '../../src/domain/passages.ts';
+import { planStatus } from '../../src/domain/plans.ts';
+import { bookProgress } from '../../src/domain/reading.ts';
 import { liveStreak } from '../../src/domain/streaks.ts';
+import { ProgressBar, StatusAvatar, Streak, WeekCircles } from '../../src/progress.tsx';
+import { QtCalendar, useMyFirstDay } from '../../src/QtCalendar.tsx';
 import { useReady } from '../../src/session.tsx';
-import { radius, space } from '../../src/theme.ts';
-import { Button, Card, Empty, Icon, PhotoGrid, Screen, SectionTitle, T, styles, useTheme } from '../../src/ui.tsx';
+import { PopOut, useAfterClose } from '../../src/sheets.tsx';
+import { margin, sizes, space } from '../../src/theme.ts';
+import { Button, Card, CardTitle, Chip, Icon, IconButton, PageBackground, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
 
-function dateLine() {
-  return new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+/** Groups by how recently anyone in them was done, latest first. */
+function byActivity(groups: readonly MyGroup[], groupDays: Record<string, Record<string, string[]>>): MyGroup[] {
+  const latest = (g: MyGroup) => Object.keys(groupDays[g.id] ?? {}).filter((d) => (groupDays[g.id][d] ?? []).length > 0).sort().pop() ?? '';
+  return [...groups].sort((a, b) => latest(b).localeCompare(latest(a)));
 }
 
-export default function Today() {
-  const { profile, today, todayCheckIn, myCheckIns, groups, groupToday, nameOf } = useReady();
-  const { palette } = useTheme();
-  const streak = liveStreak(profile?.streak, today);
-  const myDays = new Set(myCheckIns.map((c) => c.day));
-
+/** Every group, pinned first, each with a pin. Tapping one opens it. */
+function AllGroups({ open, onClose, groups, shown }: { open: boolean; onClose: () => void; groups: MyGroup[]; shown: string[] }) {
+  const { db, me } = useReady();
+  const [full, setFull] = useState(false);
+  const { after, onDismiss } = useAfterClose();
+  const pinned = new Set(shown);
+  const ordered = [...groups.filter((g) => pinned.has(g.id)), ...groups.filter((g) => !pinned.has(g.id))];
+  const pin = (id: string) => {
+    const next = togglePin(shown, id);
+    setFull(next === 'full');
+    if (next !== 'full') act(() => setPinnedGroups(db, me, next));
+  };
   return (
-    <Screen>
-      <View style={[styles.row, { justifyContent: 'space-between' }]}>
-        <View style={{ flex: 1 }}>
-          <T variant="caption" color="inkSoft">{dateLine()}</T>
-          <T variant="title">Today</T>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          onPress={() => router.push('/settings')}
-          hitSlop={12}
-          style={{ padding: space.sm }}
-        >
-          <Icon name="gearshape" size={24} color="inkSoft" />
-        </Pressable>
-      </View>
-
-      {todayCheckIn ? (
-        <Card style={{ borderColor: palette.done }} onPress={() => router.push('/check-in')} accessibilityLabel="Edit today's check-in">
-          <View style={[styles.row, { justifyContent: 'space-between' }]}>
-            <View style={[styles.row, { gap: space.sm }]}>
-              <Icon name="checkmark.circle.fill" size={22} color="done" />
-              <T variant="bodyStrong" color="done">You read today</T>
-            </View>
-            <StreakBadge count={streak} label="for you" />
-          </View>
-          {todayCheckIn.passage ? <T variant="heading" style={{ marginTop: space.md }}>{formatPassage(todayCheckIn.passage)}</T> : null}
-          {todayCheckIn.photos.length > 0 ? <View style={{ marginTop: space.sm }}><PhotoGrid photos={todayCheckIn.photos} compact /></View> : null}
-          {todayCheckIn.note ? <T color="inkSoft" style={{ marginTop: space.sm }} numberOfLines={3}>{todayCheckIn.note}</T> : null}
-          <T variant="caption" color="lampText" style={{ marginTop: space.md }}>Tap to edit</T>
-        </Card>
-      ) : (
-        <View style={{ backgroundColor: palette.night, borderRadius: radius.lg, padding: space.xl, marginTop: space.md }}>
-          <View style={[styles.row, { justifyContent: 'space-between' }]}>
-            <T variant="label" style={{ color: palette.onNight, opacity: 0.7 }}>Today’s reading</T>
-            <View style={[styles.row, { gap: 4 }]}>
-              <Icon name="flame.fill" size={16} color="lamp" />
-              <T variant="bodyStrong" style={{ color: palette.onNight }}>{streak}</T>
-            </View>
-          </View>
-          <T variant="heading" style={{ color: palette.onNight, marginTop: space.md }}>
-            {streak > 0 ? `Keep your ${streak}-day streak going` : 'Read, then check in'}
-          </T>
-          <T style={{ color: palette.onNight, opacity: 0.8, marginTop: space.xs }}>
-            Your groups see your check-in as soon as you save it.
-          </T>
-          <Button label="Check in" icon="checkmark" onPress={() => router.push('/check-in')} style={{ marginTop: space.lg }} />
-        </View>
-      )}
-
-      <Card>
-        <WeekStrip days={weekOf(today)} done={myDays} today={today} />
-      </Card>
-      <Button label="Reading history" kind="secondary" onPress={() => router.push('/history')} style={{ marginTop: space.md }} />
-      <Button label="Read the Bible" kind="secondary" onPress={() => router.push('/scripture')} style={{ marginTop: space.sm }} />
-
-      <SectionTitle
-        action={
-          groups.length > 0 ? (
-            <View style={[styles.row, { gap: space.lg }]}>
-              <Pressable accessibilityRole="button" onPress={() => router.push('/join')} hitSlop={8}>
-                <T variant="bodyStrong" color="lampText">Join</T>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => router.push('/new-group')} hitSlop={8}>
-                <T variant="bodyStrong" color="lampText">New</T>
-              </Pressable>
-            </View>
-          ) : undefined
-        }
-      >
-        Your groups
-      </SectionTitle>
-
-      {groups.length === 0 ? (
-        <Empty title="Read together" body="Start a group and add up to 12 friends, or join one with a code someone sent you.">
-          <Button label="Start a group" icon="plus" onPress={() => router.push('/new-group')} />
-          <Button label="Join with a code" kind="secondary" onPress={() => router.push('/join')} style={{ marginTop: space.sm }} />
-        </Empty>
-      ) : (
-        groups.map((g) => (
+    <PopOut
+      openKey={open || null}
+      onDismiss={onDismiss}
+      onClose={() => {
+        setFull(false);
+        onClose();
+      }}
+      title="All groups"
+      // About six rows, then it scrolls.
+      maxHeight={6 * 76 + 70}
+      footer={full ? <T color="textSecondary" align="center" style={{ paddingBottom: space.lg }}>Unpin a group first</T> : null}
+    >
+      {ordered.map((g) => {
+        const on = pinned.has(g.id);
+        return (
           <GroupCard
             key={g.id}
             group={g}
-            today={today}
-            nameOf={nameOf}
-            todayReaders={(groupToday[g.id] ?? []).map((c) => c.uid)}
+            onPress={() => {
+              after(() => router.push(`/group/${g.id}`));
+              onClose();
+            }}
+            trailing={<IconButton icon={on ? 'pin.fill' : 'pin'} label={on ? `Unpin ${g.name}` : `Pin ${g.name}`} color={on ? 'accent' : 'iconInactive'} onPress={() => pin(g.id)} />}
           />
-        ))
-      )}
-    </Screen>
+        );
+      })}
+    </PopOut>
+  );
+}
+
+export default function Main() {
+  const { db, me, profile, today, todayCheckIn, myCheckIns, myStats, groups, groupDays, pinnedGroups, photoOf } = useReady();
+  const firstDay = useMyFirstDay();
+  const insets = useSafeAreaInsets();
+  const openReading = useOpenReading();
+  const addGroup = useAddGroupSheet();
+  const [allOpen, setAllOpen] = useState(false);
+
+  const streak = liveStreak(profile?.streak, today);
+  const week = weekOf(today);
+  const myDays = new Map(myCheckIns.map((c) => [c.day, c] as const));
+
+  const ordered = byActivity(groups, groupDays);
+  const shown = shownGroupIds(ordered.map((g) => g.id), pinnedGroups);
+  const pinned = shown.map((id) => ordered.find((g) => g.id === id)).filter((g): g is MyGroup => !!g);
+
+  // The Bible card offers a group's plan reading first, else the chapter after your last QT.
+  const planned = groups
+    .map((g) => ({ group: g, status: g.plan ? planStatus(g.plan, today) : null }))
+    .filter((p): p is { group: MyGroup; status: Extract<NonNullable<typeof p.status>, { kind: 'active' }> } => p.status?.kind === 'active');
+  const lastPassages = myCheckIns.find((c) => c.passages.length)?.passages ?? [];
+  const upNext: Passage = planned[0]?.status.reading[0]
+    ?? (lastPassages.length ? nextPassage(lastPassages[lastPassages.length - 1]) : { book: 'John', from: 1, to: 1 });
+  const inBook = bookProgress(myStats?.chapters ?? new Set(), upNext.book);
+
+  const insights = monthInsights(myCheckIns, monthOf(today));
+
+  return (
+    <View style={{ flex: 1 }}>
+      <PageBackground />
+      {/* The top bar stays put; the page scrolls under it. */}
+      <View style={[styles.row, { justifyContent: 'space-between', paddingTop: insets.top + space.sm, paddingBottom: space.sm, paddingHorizontal: margin, zIndex: 1 }]}>
+        <T variant="wordmark" accessibilityRole="header">Wellspring</T>
+        <View style={[styles.row, { gap: space.md }]}>
+          <Streak count={streak} personalBest={streak > 0 && myStats != null && streak >= myStats.longestStreak} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push(`/person/${me}`)} hitSlop={6}>
+            <StatusAvatar name={profile?.name ?? ''} photo={photoOf(me)} done={todayCheckIn !== null} size={34} />
+          </Pressable>
+        </View>
+      </View>
+
+      <Screen background={false} padTop={false} contentInsetAdjustmentBehavior="never" contentStyle={{ paddingTop: 0 }}>
+        <SectionTitle>This week</SectionTitle>
+        <WeekCircles
+          days={week}
+          today={today}
+          shareOf={(d) => (myDays.has(d) ? 1 : 0)}
+          missedOf={(d) => myDayMissed(d, today, myDays.has(d), firstDay)}
+          photoOf={(d) => { const c = myDays.get(d); return c ? { db, checkIn: c } : null; }}
+          onPick={(d) => d === today && router.push('/check-in')}
+        />
+
+        <SectionTitle
+          action={
+            groups.length > 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="All groups" onPress={() => setAllOpen(true)} hitSlop={8} style={({ pressed }) => [styles.row, { gap: space.xs, minHeight: sizes.touch }, pressed && styles.pressed]}>
+                <T variant="captionStrong" color="accent">All groups</T>
+                <Icon name="chevron.right" size={12} color="sky" />
+              </Pressable>
+            ) : undefined
+          }
+        >
+          Groups
+        </SectionTitle>
+        {pinned.length === 0 ? (
+          <EmptyGroupsCard onPress={addGroup.open} />
+        ) : (
+          pinned.map((g) => (
+            <GroupCard key={g.id} group={g} />
+          ))
+        )}
+
+        <QtCalendar style={{ marginTop: space.xl }} />
+
+        <Card style={{ marginTop: space.lg }}>
+          <CardTitle action={<IconButton icon="list.bullet" label="Choose book and chapter" onPress={() => router.push('/scripture?choose=1')} />}>Bible</CardTitle>
+          {planned[0] ? (
+            <T variant="label" style={{ marginBottom: space.xs }}>
+              {planned[0].group.name} · Day {planned[0].status.dayNumber} of {planned[0].group.plan!.days}
+            </T>
+          ) : null}
+          <T variant="heading">{planned[0] ? formatPassages(planned[0].status.reading) : formatPassage(upNext)}</T>
+          {inBook.total > 0 ? (
+            <View style={{ marginTop: space.md, gap: space.xs }} accessible accessibilityLabel={`${inBook.read} of ${inBook.total} chapters of ${upNext.book} read`}>
+              <ProgressBar share={inBook.read / inBook.total} />
+              <T variant="caption" color="textSecondary">{inBook.read} of {inBook.total} chapters</T>
+            </View>
+          ) : null}
+          <Button label="Read" icon="book" onPress={() => openReading(upNext)} style={{ marginTop: space.lg }} />
+        </Card>
+
+        <Card style={{ marginTop: space.lg }}>
+          <CardTitle>Insights</CardTitle>
+          <T variant="label">This month</T>
+          <View style={[styles.row, { alignItems: 'baseline', gap: space.sm }]}>
+            <T variant="number">{insights.days}</T>
+            <T color="textSecondary">{insights.days === 1 ? 'day read' : 'days read'}</T>
+          </View>
+          {insights.books.length ? (
+            <View style={[styles.row, { flexWrap: 'wrap', gap: space.xs, marginTop: space.md }]}>
+              {insights.books.map((b) => <Chip key={b.book} label={b.book} />)}
+            </View>
+          ) : null}
+        </Card>
+      </Screen>
+
+      <AllGroups open={allOpen} onClose={() => setAllOpen(false)} groups={ordered} shown={shown} />
+      {addGroup.sheet}
+    </View>
   );
 }

@@ -49,13 +49,13 @@ jobs:
           set -euo pipefail
           xcodebuild -version
           xcodebuild build \
-            -workspace ios/Lamplight.xcworkspace \
-            -scheme Lamplight \
+            -workspace ios/Wellspring.xcworkspace \
+            -scheme Wellspring \
             -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
-            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '^(\*\*|error:|.*: error:|.*warning: .*Lamplight)' || true
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '^(\*\*|error:|.*: error:|.*warning: .*Wellspring)' || true
           grep -q '\*\* BUILD SUCCEEDED \*\*' "$RUNNER_TEMP/xcodebuild.log"
       - name: Keep the build log
         if: failure()

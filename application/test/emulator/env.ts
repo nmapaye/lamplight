@@ -6,12 +6,12 @@ import type { Firestore } from 'firebase/firestore';
 const rulesPath = fileURLToPath(new URL('../../firebase/firestore.rules', import.meta.url));
 
 /** Starts a rules test environment against the Firestore emulator started by `npm run test:emulator`. */
-export async function startEnv(projectId: string, rules = readFileSync(rulesPath, 'utf8')): Promise<RulesTestEnvironment> {
+export async function startEnv(projectId: string): Promise<RulesTestEnvironment> {
   const hostPort = process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080';
   const [host, port] = hostPort.split(':');
   return initializeTestEnvironment({
     projectId,
-    firestore: { rules, host, port: Number(port) },
+    firestore: { rules: readFileSync(rulesPath, 'utf8'), host, port: Number(port) },
   });
 }
 

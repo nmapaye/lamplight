@@ -6,7 +6,7 @@ import { wasCancelled } from './auth.ts';
 export function messageFor(e: unknown): string {
   if (e instanceof AppError) return e.message;
   const code = typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
-  if (code.includes('unavailable') || code.includes('network')) return 'Lamplight needs a connection for that. Try again once you’re online.';
+  if (code.includes('unavailable') || code.includes('network')) return 'Wellspring needs a connection for that. Try again once you’re online.';
   if (code.includes('permission-denied')) return 'That change wasn’t allowed. Pull to refresh and try again.';
   return 'Something went wrong. Try again in a moment.';
 }
