@@ -22,6 +22,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   startAfter,
   Timestamp,
@@ -34,6 +35,7 @@ import {
   type Firestore,
   type DocumentData,
   type QueryDocumentSnapshot,
+  type Transaction,
   type Unsubscribe,
   type WriteBatch,
 } from 'firebase/firestore';
@@ -118,18 +120,25 @@ export function cleanCheckIn(input: CheckInInput): CheckInInput {
   const passages = input.passages.slice(0, LIMITS.passages);
   if (passages.length === 0 && !note && input.photos.length === 0) throw new AppError('Add a photo, a passage or a note to check in.');
   refuseBlockedLanguage(note);
-  return { day: input.day, passages, note, photos: input.photos };
+  return { day: input.day, passages, note, photos: input.photos, ...(input.addingTo ? { addingTo: input.addingTo } : {}) };
 }
 
 function dayRef(db: Firestore, groupId: string, day: DayKey) {
   return doc(db, 'groups', groupId, 'days', day);
 }
 
-function markRead(batch: WriteBatch, db: Firestore, me: string, groupId: string, day: DayKey) {
+// The photo and reader writes are shared by batches and transactions.
+type CopyWriter = {
+  set(ref: DocumentReference, data: DocumentData): void;
+  set(ref: DocumentReference, data: DocumentData, options: { merge: true }): void;
+  delete(ref: DocumentReference): void;
+};
+
+function markRead(batch: CopyWriter, db: Firestore, me: string, groupId: string, day: DayKey) {
   batch.set(dayRef(db, groupId, day), { readers: { [me]: true } }, { merge: true });
 }
 
-function unmarkRead(batch: WriteBatch, db: Firestore, me: string, groupId: string, day: DayKey) {
+function unmarkRead(batch: CopyWriter, db: Firestore, me: string, groupId: string, day: DayKey) {
   batch.set(dayRef(db, groupId, day), { readers: { [me]: deleteField() } }, { merge: true });
 }
 
@@ -164,7 +173,7 @@ type PhotoRecord = { photoCount: number; photosPostedAt?: FieldValue | Timestamp
  * is; the others are posted now, so their days start again. Slots past the last photo are
  * deleted. `before` is the check-in as stored. Returns its new photo record.
  */
-function putPhotos(batch: WriteBatch, ref: DocumentReference, me: string, photos: readonly PhotoInput[], before: DocumentData | undefined): PhotoRecord {
+function putPhotos(batch: CopyWriter, ref: DocumentReference, me: string, photos: readonly PhotoInput[], before: DocumentData | undefined): PhotoRecord {
   const stored = storedPhotos(before);
   let posted = false;
   photos.forEach((p, i) => {
@@ -182,7 +191,12 @@ function putPhotos(batch: WriteBatch, ref: DocumentReference, me: string, photos
  * What checking in did: your streak after it, or null if it couldn't be recounted, and the groups
  * whose copy couldn't be written.
  */
-export type CheckInResult = { streak: Streak | null; missed: string[] };
+export type CheckInResult = {
+  streak: Streak | null;
+  missed: string[];
+  /** The personal save succeeded, but the editor needs a fresh audience before retrying. */
+  sharingChanged?: boolean;
+};
 
 /**
  * Whether a group's copy has the photos your own copy (`mine`, as stored before this save) has in
@@ -193,41 +207,104 @@ function photosMatch(copy: DocumentData | undefined, mine: DocumentData | undefi
   return theirs instanceof Timestamp && yours instanceof Timestamp && theirs.toMillis() >= yours.toMillis();
 }
 
+// Check the actual bytes, since an unchanged count or slot can refer to a different image.
+// Before a save, slots reference the old ordering. After it, check the new ordering.
+async function verifyPhotoSlots(
+  tx: Transaction, ref: DocumentReference, data: DocumentData | undefined,
+  photos: readonly PhotoInput[], phase: 'editing' | 'sharing',
+) {
+  const changed = () => new AppError('A photo changed. Reopen this entry before saving.',
+    phase === 'sharing' ? 'sharing-changed' : 'entry-changed');
+  if (phase === 'sharing' && (!data || data.photoCount !== photos.length)) throw changed();
+  await Promise.all(photos.map(async (photo, index) => {
+    const slot = phase === 'sharing' ? index : photo.slot;
+    if (slot === undefined) return;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= storedPhotos(data) ||
+        (await tx.get(photoRef(ref, slot))).data()?.data !== photo.base64) throw changed();
+  }));
+}
+
 /**
  * Writes your check-in's copy in a group, with its photos; a new copy marks you read that day.
  * `mine` is your own copy as stored before this save, which the photos' slots refer to.
  */
-async function putGroupCopy(db: Firestore, me: string, input: CheckInInput, gid: string, mine: DocumentData | undefined): Promise<void> {
+async function putGroupCopy(
+  db: Firestore,
+  me: string,
+  input: CheckInInput,
+  gid: string,
+  mine: DocumentData | undefined,
+  previouslyShared: boolean | undefined,
+): Promise<void> {
   const text = { passages: input.passages, note: input.note };
   const ref = doc(db, 'groups', gid, 'checkins', groupCheckInId(me, input.day));
-  const existing = await getDoc(ref);
-  const write = writeBatch(db);
-  const stored = existing.data();
-  const photos = photosMatch(stored, mine) ? input.photos : input.photos.map((p) => ({ base64: p.base64 }));
-  const copy = putPhotos(write, ref, me, photos, stored);
-  if (existing.exists()) {
-    write.update(ref, {
-      ...text,
-      photoCount: copy.photoCount,
-      photosPostedAt: copy.photosPostedAt ?? deleteField(),
-      // Builds before photo documents kept photos here: `photo` held one, `photos` up to three.
-      photo: deleteField(),
-      photos: deleteField(),
-    });
-  } else {
-    write.set(ref, {
-      uid: me,
-      day: input.day,
-      ...text,
-      ...copy,
-      createdAt: serverTimestamp(),
-      groupId: gid,
-      reactions: {},
-      commentCount: 0,
-    });
-    markRead(write, db, me, gid, input.day);
+  // Firestore retries the transaction if the copy changes after the read. Keep the
+  // original intent on every retry so an edit cannot become a new share.
+  await runTransaction(db, async write => {
+    const existing = await write.get(ref);
+    if (previouslyShared !== undefined && existing.exists() !== previouslyShared) {
+      throw new AppError('Sharing changed. Check the group switches again before saving.', 'sharing-changed');
+    }
+    // A second edit may land after the personal save but before this group's turn.
+    if (input.photos.length) {
+      const personal = doc(db, 'users', me, 'checkins', input.day);
+      await verifyPhotoSlots(write, personal, (await write.get(personal)).data(), input.photos, 'sharing');
+    }
+    const stored = existing.data();
+    const photos = photosMatch(stored, mine) ? input.photos : input.photos.map((p) => ({ base64: p.base64 }));
+    const copy = putPhotos(write, ref, me, photos, stored);
+    if (existing.exists()) {
+      write.update(ref, {
+        ...text,
+        photoCount: copy.photoCount,
+        photosPostedAt: copy.photosPostedAt ?? deleteField(),
+        // Builds before photo documents kept photos here: `photo` held one, `photos` up to three.
+        photo: deleteField(),
+        photos: deleteField(),
+      });
+    } else {
+      write.set(ref, {
+        uid: me,
+        day: input.day,
+        ...text,
+        ...copy,
+        createdAt: serverTimestamp(),
+        groupId: gid,
+        reactions: {},
+        commentCount: 0,
+      });
+      markRead(write, db, me, gid, input.day);
+    }
+  });
+}
+
+// Personal saves always refresh createdAt, even when the number of photos stays the same.
+function checkEditSource(expected: CheckIn, data: DocumentData | undefined) {
+  const current = data && toCheckIn(expected.id, data);
+  if (!current || current.uid !== expected.uid || current.day !== expected.day ||
+      !current.createdAt || !expected.createdAt?.isEqual(current.createdAt) ||
+      current.photoCount !== expected.photoCount ||
+      JSON.stringify(current.inlinePhotos) !== JSON.stringify(expected.inlinePhotos)) {
+    throw new AppError('This entry changed. Reopen it to check the photos before saving.', 'entry-changed');
   }
-  await write.commit();
+}
+
+/** Load one consistent version of the personal entry and its photos for the editor. */
+export async function readPhotosForEdit(db: Firestore, me: string, entry: CheckIn): Promise<string[]> {
+  if (entry.uid !== me || entry.groupId || !isCount(entry.photoCount) || entry.photoCount > LIMITS.photos) {
+    throw new AppError('Couldn’t verify these photos. Reopen the entry.', 'entry-changed');
+  }
+  const ref = doc(db, 'users', me, 'checkins', entry.day);
+  return runTransaction(db, async read => {
+    checkEditSource(entry, (await read.get(ref)).data());
+    return Promise.all(Array.from({ length: entry.photoCount }, async (_, slot) => {
+      const value = (await read.get(photoRef(ref, slot))).data()?.data;
+      if (typeof value !== 'string' || !value) {
+        throw new AppError('Couldn’t load all photos. Reopen the entry.', 'entry-changed');
+      }
+      return value;
+    }));
+  });
 }
 
 /**
@@ -242,28 +319,122 @@ export async function checkIn(
   raw: CheckInInput,
   groupIds: readonly string[],
   onSaved?: () => Promise<void>,
+  previous?: readonly string[],
 ): Promise<CheckInResult> {
   const input = cleanCheckIn(raw);
   const text = { passages: input.passages, note: input.note };
   const mine = doc(db, 'users', me, 'checkins', input.day);
-  const batch = writeBatch(db);
-  const before = (await getDoc(mine)).data();
-  const record = putPhotos(batch, mine, me, input.photos, before);
-  batch.set(mine, { uid: me, day: input.day, ...text, ...record, createdAt: serverTimestamp() });
-  await batch.commit();
+  function savePersonal(write: CopyWriter, before: DocumentData | undefined) {
+    const record = putPhotos(write, mine, me, input.photos, before);
+    write.set(mine, { uid: me, day: input.day, ...text, ...record, createdAt: serverTimestamp() });
+  }
+  let before: DocumentData | undefined;
+  const addingTo = input.addingTo;
+  if (addingTo || input.photos.some(p => p.slot !== undefined)) {
+    before = await runTransaction(db, async write => {
+      const data = (await write.get(mine)).data();
+      if (addingTo) checkEditSource(addingTo, data);
+      await verifyPhotoSlots(write, mine, data, input.photos, 'editing');
+      savePersonal(write, data);
+      return data;
+    });
+  } else {
+    const batch = writeBatch(db);
+    before = (await getDoc(mine)).data();
+    savePersonal(batch, before);
+    await batch.commit();
+  }
   await onSaved?.();
   // One write per group, so the rules' document reads per write stay few however many groups.
   const missed: string[] = [];
+  let sharingChanged = false;
   for (const gid of groupIds) {
     try {
-      await putGroupCopy(db, me, input, gid, before);
-    } catch {
+      await putGroupCopy(db, me, input, gid, before, previous?.includes(gid));
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'sharing-changed') sharingChanged = true;
       missed.push(gid);
     }
   }
   // The quiet time is saved by now. A streak that can't be recounted is fixed by the next one,
   // and mustn't hide which groups were missed.
-  return { streak: await refreshMyStreak(db, me, input.day).catch(() => null), missed };
+  return { streak: await refreshMyStreak(db, me, input.day).catch(() => null), missed, sharingChanged };
+}
+
+export type Sharing = {
+  /** Only groups with a verified audience may be edited. */
+  unavailable: readonly string[];
+  ids: readonly string[];
+  previous: readonly string[];
+  selected: readonly string[];
+};
+
+export async function loadSharing(db: Firestore, me: string, day: DayKey, ids: readonly string[]): Promise<Sharing> {
+  const copies = await Promise.all(ids.map(async id => {
+    try {
+      return await hasGroupCopy(db, me, day, id);
+    } catch (error) {
+      // A stale roster can include a group we can no longer read. Never infer that
+      // its copy is absent. Connection errors still require an explicit retry.
+      if ((error as { code?: string })?.code === 'permission-denied') return null;
+      throw error;
+    }
+  }));
+  const previous = ids.filter((_, i) => copies[i] === true);
+  return {
+    ids: ids.filter((_, i) => copies[i] !== null),
+    unavailable: ids.filter((_, i) => copies[i] === null),
+    previous,
+    selected: previous,
+  };
+}
+
+/** Once a copy exists, a prior switch-on must not outlive its removal by another editor. */
+export function pendingSharingChoices(value: Sharing, choices: ReadonlyMap<string, boolean>) {
+  return new Map([...choices].filter(([id, on]) => !on || (value.ids.includes(id) && !value.previous.includes(id))));
+}
+
+/** Keep deliberate choices across retries, but never add an unchecked or unreadable group. */
+export function applySharingChoices(value: Sharing, choices: ReadonlyMap<string, boolean>): Sharing {
+  return { ...value, selected: value.ids.filter(id => choices.get(id) ?? value.selected.includes(id)) };
+}
+
+/** An editor save carries the audience the author saw, including explicit removals. */
+export async function saveWithSharing(
+  db: Firestore,
+  me: string,
+  raw: CheckInInput,
+  sharing: Sharing,
+  onSaved?: () => Promise<void>,
+): Promise<CheckInResult> {
+  const input = cleanCheckIn(raw);
+  const { ids, previous, selected } = sharing;
+  const { previous: current, unavailable } = await loadSharing(db, me, input.day, ids);
+  if (unavailable.length || current.length !== previous.length || current.some(id => !previous.includes(id)) || selected.some(id => !ids.includes(id))) {
+    throw new AppError('Sharing changed. Check the group switches again before saving.', 'sharing-changed');
+  }
+  // Catch an already stale draft before removing any copies. Check again at commit.
+  if (current.some(id => !selected.includes(id)) &&
+      (input.addingTo || input.photos.some(p => p.slot !== undefined))) {
+    const ref = doc(db, 'users', me, 'checkins', input.day);
+    await runTransaction(db, async read => {
+      const data = (await read.get(ref)).data();
+      if (input.addingTo) checkEditSource(input.addingTo, data);
+      await verifyPhotoSlots(read, ref, data, input.photos, 'editing');
+    });
+  }
+  // Only remove a copy that was present when the author explicitly turned it off.
+  // Do this before publishing edits, and surface failures instead of reporting success.
+  for (const id of current) {
+    if (!selected.includes(id)) {
+      try {
+        await removeGroupCopy(db, me, id, input.day);
+      } catch {
+        throw new AppError('Couldn’t finish removing group copies. Some may still be visible. Check sharing and try again.', 'sharing-changed');
+      }
+    }
+  }
+  return checkIn(db, me, input, selected, onSaved, previous);
 }
 
 /** Recomputes your stored streak from your last 400 days of check-ins, and adds them to your lifetime reading. */
@@ -285,24 +456,36 @@ export async function refreshMyStreak(db: Firestore, me: string, today: DayKey):
 /** Deletes a group copy with its photos and comments, and takes your reader mark off that day. */
 async function removeGroupCopy(db: Firestore, me: string, groupId: string, day: DayKey): Promise<void> {
   const ref = doc(db, 'groups', groupId, 'checkins', groupCheckInId(me, day));
-  const snap = await getDocFromServer(ref);
-  if (!snap.exists()) return;
-  const comments = await getDocsFromServer(collection(ref, 'comments'));
-  for (let i = 0; i < comments.docs.length; i += 400) {
-    const b = writeBatch(db);
-    for (const c of comments.docs.slice(i, i + 400)) b.delete(c.ref);
-    await b.commit();
-  }
-  const batch = writeBatch(db);
-  deletePhotos(batch, ref, snap.data());
-  batch.delete(ref);
-  unmarkRead(batch, db, me, groupId, day);
-  await batch.commit();
+  // Adding or deleting a comment also updates its parent. Read that parent first
+  // so a concurrent comment makes Firestore retry with a fresh page of comments.
+  const page = 400;
+  let more: boolean;
+  do {
+    more = await runTransaction(db, async write => {
+      if (!(await write.get(ref)).exists()) return false;
+      const comments = await getDocsFromServer(query(collection(ref, 'comments'), limit(page + 1)));
+      for (const c of comments.docs.slice(0, page)) write.delete(c.ref);
+      if (comments.size > page) return true;
+      // Clear every allowed slot with the parent, even if the photo count changed.
+      for (let i = 0; i < LIMITS.photos; i += 1) write.delete(photoRef(ref, i));
+      write.delete(ref);
+      unmarkRead(write, db, me, groupId, day);
+      return false;
+    });
+  } while (more);
 }
 
 /** Takes back a check-in for a day, with its photos, everywhere it was shared. */
 export async function undoCheckIn(db: Firestore, me: string, day: DayKey, groupIds: readonly string[]): Promise<Streak> {
-  for (const gid of groupIds) await removeGroupCopy(db, me, gid, day);
+  // The live roster can be empty while the membership listener reconnects.
+  // Resolve memberships before any deletes. A refused query must leave the entry intact.
+  const memberships = await getDocsFromServer(query(collectionGroup(db, 'members'), where('uid', '==', me)));
+  const places = new Set(groupIds);
+  for (const member of memberships.docs) {
+    const group = member.ref.parent.parent;
+    if (group) places.add(group.id);
+  }
+  for (const gid of places) await removeGroupCopy(db, me, gid, day);
   const mine = doc(db, 'users', me, 'checkins', day);
   const batch = writeBatch(db);
   deletePhotos(batch, mine, (await getDoc(mine)).data());
@@ -392,9 +575,13 @@ export function clearExpiredPhotos(db: Firestore, me: string, now = Date.now()):
   return clearPhotosPostedBefore(db, me, Timestamp.fromMillis(now - LIMITS.photoDays * DAY_MS));
 }
 
+async function hasGroupCopy(db: Firestore, me: string, day: DayKey, gid: string): Promise<boolean> {
+  return (await getDocFromServer(doc(db, 'groups', gid, 'checkins', groupCheckInId(me, day)))).exists();
+}
+
 /** The groups in `groupIds` that already hold your check-in for `day`. */
 export async function groupsWithCheckIn(db: Firestore, me: string, day: DayKey, groupIds: readonly string[]): Promise<string[]> {
-  const found = await Promise.all(groupIds.map(async (gid) => ((await getDoc(doc(db, 'groups', gid, 'checkins', groupCheckInId(me, day)))).exists() ? gid : null)));
+  const found = await Promise.all(groupIds.map(async (gid) => (await hasGroupCopy(db, me, day, gid) ? gid : null)));
   return found.filter((gid): gid is string => gid !== null);
 }
 

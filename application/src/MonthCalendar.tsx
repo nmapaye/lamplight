@@ -2,12 +2,12 @@
 // The personal QT calendar and each group's calendar both draw with it.
 import { useState } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
-import { WEEK_INITIALS, addMonths, monthGrid, monthOf, parseDayKey, shortWeekday, type DayKey, type MonthKey } from './domain/dates.ts';
-import { DayCell } from './progress.tsx';
+import { WEEK_INITIALS, addMonths, monthGrid, monthOf, parseDayKey, type DayKey, type MonthKey } from './domain/dates.ts';
+import { DayCell, type RingPhoto } from './progress.tsx';
 import { completion, space } from './theme.ts';
 import { Card, CardTitle, IconButton, T, styles } from './ui.tsx';
 
-export function MonthCalendar({ title, month, onMonth, today, shareOf, mineOf, describe, onPick, summary, style, children }: {
+export function MonthCalendar({ title, month, onMonth, today, shareOf, mineOf, missedOf, photoOf, describe, onPick, summary, style, children }: {
   title: string;
   month: MonthKey;
   onMonth: (month: MonthKey) => void;
@@ -15,6 +15,10 @@ export function MonthCalendar({ title, month, onMonth, today, shareOf, mineOf, d
   /** How much of a day was done, from 0 to 1. */
   shareOf: (day: DayKey) => number;
   mineOf?: (day: DayKey) => boolean;
+  /** A past day with nothing done: a dashed ring. */
+  missedOf?: (day: DayKey) => boolean;
+  /** Your done day's photo, for your own rings. */
+  photoOf?: (day: DayKey) => RingPhoto | null;
   /** A day for VoiceOver, after its date. */
   describe: (day: DayKey) => string;
   /** Tapping a day that has come; future days can't be tapped. */
@@ -53,11 +57,14 @@ export function MonthCalendar({ title, month, onMonth, today, shareOf, mineOf, d
                 <View key={day ?? `pad-${r}-${c}`} style={{ flex: 1, alignItems: 'center' }}>
                   {day ? (
                     <DayCell
-                      label={day === today ? `${shortWeekday(day)} ${Number(day.slice(8))}` : String(Number(day.slice(8)))}
+                      label={String(Number(day.slice(8)))}
                       today={day === today}
                       future={day > today}
                       share={shareOf(day)}
                       mine={mineOf?.(day)}
+                      missed={day < today && (missedOf?.(day) ?? false)}
+                      photo={day <= today && shareOf(day) >= 1 ? photoOf?.(day) : null}
+                      index={r * 7 + c}
                       size={size}
                       calendar
                       onPress={onPick ? () => onPick(day) : undefined}

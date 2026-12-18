@@ -9,13 +9,14 @@ import { setPinnedGroups } from '../../src/backend/settings.ts';
 import { EmptyGroupsCard, GroupCard, useAddGroupSheet, useOpenReading } from '../../src/components.tsx';
 import { monthOf, weekOf } from '../../src/domain/dates.ts';
 import { shownGroupIds, togglePin } from '../../src/domain/groups.ts';
+import { myDayMissed } from '../../src/domain/completion.ts';
 import { monthInsights } from '../../src/domain/insights.ts';
 import { formatPassage, formatPassages, nextPassage, type Passage } from '../../src/domain/passages.ts';
 import { planStatus } from '../../src/domain/plans.ts';
 import { bookProgress } from '../../src/domain/reading.ts';
 import { liveStreak } from '../../src/domain/streaks.ts';
 import { ProgressBar, StatusAvatar, Streak, WeekCircles } from '../../src/progress.tsx';
-import { QtCalendar } from '../../src/QtCalendar.tsx';
+import { QtCalendar, useMyFirstDay } from '../../src/QtCalendar.tsx';
 import { useReady } from '../../src/session.tsx';
 import { PopOut, useAfterClose } from '../../src/sheets.tsx';
 import { margin, sizes, space } from '../../src/theme.ts';
@@ -71,7 +72,8 @@ function AllGroups({ open, onClose, groups, shown }: { open: boolean; onClose: (
 }
 
 export default function Main() {
-  const { me, profile, today, todayCheckIn, myCheckIns, myStats, groups, groupDays, pinnedGroups, photoOf } = useReady();
+  const { db, me, profile, today, todayCheckIn, myCheckIns, myStats, groups, groupDays, pinnedGroups, photoOf } = useReady();
+  const firstDay = useMyFirstDay();
   const insets = useSafeAreaInsets();
   const openReading = useOpenReading();
   const addGroup = useAddGroupSheet();
@@ -79,7 +81,7 @@ export default function Main() {
 
   const streak = liveStreak(profile?.streak, today);
   const week = weekOf(today);
-  const myDays = new Set(myCheckIns.map((c) => c.day));
+  const myDays = new Map(myCheckIns.map((c) => [c.day, c] as const));
 
   const ordered = byActivity(groups, groupDays);
   const shown = shownGroupIds(ordered.map((g) => g.id), pinnedGroups);
@@ -112,7 +114,14 @@ export default function Main() {
 
       <Screen background={false} padTop={false} contentInsetAdjustmentBehavior="never" contentStyle={{ paddingTop: 0 }}>
         <SectionTitle>This week</SectionTitle>
-        <WeekCircles days={week} today={today} shareOf={(d) => (myDays.has(d) ? 1 : 0)} onPick={(d) => d === today && router.push('/check-in')} />
+        <WeekCircles
+          days={week}
+          today={today}
+          shareOf={(d) => (myDays.has(d) ? 1 : 0)}
+          missedOf={(d) => myDayMissed(d, today, myDays.has(d), firstDay)}
+          photoOf={(d) => { const c = myDays.get(d); return c ? { db, checkIn: c } : null; }}
+          onPick={(d) => d === today && router.push('/check-in')}
+        />
 
         <SectionTitle
           action={

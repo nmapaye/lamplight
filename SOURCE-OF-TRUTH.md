@@ -3,16 +3,16 @@
 Start from [nmapaye/lamplight on main](https://github.com/nmapaye/lamplight/tree/main).
 The Expo app, Firestore rules, website source and widget live under `application/`.
 
-**Release HOLD.** At the last App Store Connect check, version 1.0.0 was in
-**Prepare for Submission**. The only upload shown was 0.1.0 (1). No 1.0.0 build
-was listed. Preserve the shared 1.0.0 (1) source and the separate local 1.0.0 (2)
-snapshot. The snapshot's exact commit and inclusion of #19 remain unverified.
+**Release HOLD.** The December 18 candidate is 1.0.0 (6) from
+[bf1d383](https://github.com/nmapaye/lamplight/commit/bf1d38325e3592d8d1a6f2dd1df55f868a7e298e).
+Changes merged after that commit require a new build before they can ship.
+Check the live version and selected build in App Store Connect before submission.
 
 Record the results of these release checks.
 
 - Verify the exact release commit includes #19. With the owner, confirm the
-  production Firebase project, required Firestore indexes and rules, Storage
-  rules and any applicable migration and recovery procedures.
+  production Firebase project, required Firestore indexes and rules and any
+  applicable migration and recovery procedures. Photos use Firestore.
 - Verify signing and test the exact signed candidate on an iPhone. Save a check-in
   with three photos, reopen it and confirm all three load. Delete only a disposable
   Wellspring account. Keep the Apple ID intact. Record account deletion and

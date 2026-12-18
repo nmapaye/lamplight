@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 60 60">
+  <!-- The "Morning" app icon: the launch screen's sky-to-green morning with the sprout, its seed
+       and shadow (the same shapes as src/Sprout.tsx), centered. icon.png and site-icon.png are
+       rendered from this file. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#EAF6FC"/>
+      <stop offset="1" stop-color="#EFF8EA"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="30" cy="21" r="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.6"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="0.7" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leaf" x1="0.85" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#A3E86A"/>
+      <stop offset="0.55" stop-color="#3DAA55"/>
+      <stop offset="1" stop-color="#1E7D3D"/>
+    </linearGradient>
+  </defs>
+  <rect width="60" height="60" fill="url(#sky)"/>
+  <rect width="60" height="60" fill="url(#glow)"/>
+  <g transform="translate(-0.5 -6.5)">
+    <ellipse cx="30" cy="55" rx="14" ry="2.2" fill="#43A85A" fill-opacity="0.18"/>
+    <path fill="url(#leaf)" d="M13.00 23.00 L13.19 24.31 L13.48 25.56 L13.84 26.72 L14.54 28.32 L15.10 29.31 L15.74 30.23 L16.45 31.07 L17.63 32.20 L18.50 32.87 L19.43 33.48 L20.42 34.02 L22.00 34.70 L23.12 35.07 L24.28 35.38 L26.10 35.73 L28.28 35.95 L28.49 36.02 L28.64 36.18 L28.70 36.40 L28.72 50.43 L28.91 50.90 L29.30 51.29 L29.77 51.48 L30.27 51.47 L30.70 51.29 L31.07 50.94 L31.21 50.68 L31.30 50.21 L31.30 31.39 L31.37 31.15 L31.57 30.98 L31.69 30.95 L33.77 30.60 L35.25 30.25 L36.63 29.84 L37.96 29.35 L39.18 28.80 L40.35 28.18 L41.93 27.13 L42.90 26.35 L43.78 25.51 L44.58 24.60 L45.62 23.14 L46.23 22.08 L46.97 20.41 L47.37 19.21 L47.81 17.33 L48.00 16.00 L46.25 15.91 L44.57 15.95 L42.98 16.10 L41.47 16.36 L40.06 16.73 L38.71 17.20 L37.46 17.76 L35.74 18.77 L34.71 19.54 L33.74 20.40 L32.87 21.32 L31.72 22.82 L31.06 23.89 L30.24 25.59 L29.60 27.39 L29.15 29.19 L28.94 29.42 L28.83 29.48 L28.59 29.50 L28.37 29.38 L27.83 28.55 L27.18 27.68 L26.44 26.87 L25.62 26.12 L24.72 25.44 L23.74 24.84 L22.11 24.07 L20.92 23.66 L19.66 23.33 L17.61 23.01 L15.39 22.89Z"/>
+    <path fill="#8C6A3E" d="M26 52.6 C26 50.4 27.8 49.4 30 49.4 C32.2 49.4 34 50.4 34 52.6 C34 54.2 32.2 54.9 30 54.9 C27.8 54.9 26 54.2 26 52.6Z"/>
+    <path d="M27.4 51.3 C28.2 50.5 29.2 50.2 30 50.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="0.8" stroke-linecap="round"/>
+  </g>
+</svg>

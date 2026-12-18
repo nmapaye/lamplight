@@ -441,6 +441,8 @@ export type MyGroup = Group & { myRole: Role };
 const GROUP_RETRIES = 5;
 /** The wait before the first ask again, in ms. It doubles each time. */
 const GROUP_RETRY_MS = 1000;
+/** The longest wait before listening for your memberships again, in ms. */
+const MEMBERS_RETRY_MAX_MS = 60_000;
 
 /**
  * Your groups, live: each membership you hold, joined to its group document.
@@ -494,36 +496,64 @@ export function watchMyGroups(
       ),
     );
   };
-  const stopMembers = onSnapshot(
-    query(collectionGroup(db, 'members'), where('uid', '==', me)),
-    // Says when a membership written here reaches the server.
-    { includeMetadataChanges: true },
-    (snap) => {
-      const seen = new Set<string>();
-      for (const d of snap.docs) {
-        const gid = d.ref.parent.parent?.id;
-        if (!gid) continue;
-        seen.add(gid);
-        // A new membership the server doesn't have yet waits: the group's rules would refuse it.
-        if (!subs.has(gid) && d.metadata.hasPendingWrites) continue;
-        roles.set(gid, d.data().role === 'admin' ? 'admin' : 'member');
-        if (!subs.has(gid)) watchGroup(gid);
-      }
-      for (const gid of [...subs.keys()]) {
-        if (!seen.has(gid)) {
-          subs.get(gid)?.();
-          subs.delete(gid);
-          roles.delete(gid);
-          groups.delete(gid);
-          settled.delete(gid);
+  // A refused or dropped listener stops for good, so it starts again, waiting longer each time:
+  // otherwise one refusal (such as rules changing while the app is open) empties the list until restart.
+  let stopMembers: Unsubscribe = () => undefined;
+  let stopped = false;
+  let failures = 0;
+  const listenMembers = () => {
+    stopMembers = onSnapshot(
+      query(collectionGroup(db, 'members'), where('uid', '==', me)),
+      // Says when a membership written here reaches the server.
+      { includeMetadataChanges: true },
+      (snap) => {
+        // A local snapshot on re-subscription does not mean access has recovered.
+        // Wait for a server answer before restoring memberships or resetting the delay.
+        if (failures && snap.metadata.fromCache) return;
+        if (!snap.metadata.fromCache) failures = 0;
+        const seen = new Set<string>();
+        for (const d of snap.docs) {
+          const gid = d.ref.parent.parent?.id;
+          if (!gid) continue;
+          seen.add(gid);
+          // A new membership the server doesn't have yet waits: the group's rules would refuse it.
+          if (!subs.has(gid) && d.metadata.hasPendingWrites) continue;
+          roles.set(gid, d.data().role === 'admin' ? 'admin' : 'member');
+          if (!subs.has(gid)) watchGroup(gid);
         }
-      }
-      ready = true;
-      emit();
-    },
-    onError,
-  );
+        for (const gid of [...subs.keys()]) {
+          if (!seen.has(gid)) {
+            subs.get(gid)?.();
+            subs.delete(gid);
+            roles.delete(gid);
+            groups.delete(gid);
+            settled.delete(gid);
+          }
+        }
+        ready = true;
+        emit();
+      },
+      (e) => {
+        // Stop child watches and their timers. A later server answer must recreate
+        // them even if their own retry budget expired during the refusal.
+        subs.forEach((u) => u());
+        subs.clear();
+        groups.clear();
+        settled.clear();
+        roles.clear();
+        ready = false;
+        onChange([]);
+        onError?.(e);
+        if (stopped) return;
+        const timer = setTimeout(listenMembers, Math.min(MEMBERS_RETRY_MAX_MS, GROUP_RETRY_MS * 2 ** failures));
+        failures += 1;
+        stopMembers = () => clearTimeout(timer);
+      },
+    );
+  };
+  listenMembers();
   return () => {
+    stopped = true;
     stopMembers();
     subs.forEach((u) => u());
   };

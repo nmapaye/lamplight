@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { completeDays, groupDayCompletion, groupStreak, groupTotals, groupWeekPopulation, partDotTone, type MembershipPeriod } from '../src/domain/completion.ts';
+import { completeDays, groupDayCompletion, groupDayMissed, groupStreak, groupTotals, groupWeekPopulation, myDayMissed, partDotTone, type MembershipPeriod } from '../src/domain/completion.ts';
 
 const members: MembershipPeriod[] = [
   { uid: 'me', joined: '2026-12-06', left: null },
@@ -108,4 +108,33 @@ test('0%, 50% and 100% use a hollow dot when unlogged; only a full completed sha
   }
   const beforeJoining = groupDayCompletion(members, ['other'], '2026-12-05', 'me');
   assert.equal(partDotTone(beforeJoining.mine, beforeJoining.share === 1), 'hollow');
+});
+
+test('a missed day is a past day with nothing done, and only once someone was expected', () => {
+  const today = '2026-12-17';
+  // Yours: past and not done, from the day your account was made.
+  assert.equal(myDayMissed('2026-12-16', today, false, '2026-12-10'), true);
+  assert.equal(myDayMissed('2026-12-16', today, true, '2026-12-10'), false);
+  assert.equal(myDayMissed(today, today, false, '2026-12-10'), false);
+  assert.equal(myDayMissed('2026-12-18', today, false, '2026-12-10'), false);
+  assert.equal(myDayMissed('2026-12-09', today, false, '2026-12-10'), false);
+  assert.equal(myDayMissed('2026-12-09', today, false, null), true);
+  // A group's: nobody read on a past day when someone was a member.
+  const founder = [{ uid: 'me', joined: '2026-12-10', left: null }];
+  const made = '2026-12-10';
+  assert.equal(groupDayMissed(groupDayCompletion(founder, [], '2026-12-16', 'me'), '2026-12-16', today, made), true);
+  assert.equal(groupDayMissed(groupDayCompletion(founder, ['me'], '2026-12-16', 'me'), '2026-12-16', today, made), false);
+  assert.equal(groupDayMissed(groupDayCompletion(founder, [], '2026-12-05', 'me'), '2026-12-05', today, made), false);
+  assert.equal(groupDayMissed(groupDayCompletion(founder, [], today, 'me'), today, today, made), false);
+});
+
+test('a new group has no missed days from before it was made', () => {
+  const today = '2026-12-17';
+  // Member dates still loading: the count stands in, but the group didn't exist yesterday.
+  const loading = groupDayCompletion(null, [], '2026-12-16', 'me', 3);
+  assert.equal(groupDayMissed(loading, '2026-12-16', today, today), false);
+  // Made a week ago, nobody read yesterday: missed.
+  assert.equal(groupDayMissed(loading, '2026-12-16', today, '2026-12-10'), true);
+  // Its creation date isn't back from the server yet: nothing is dashed.
+  assert.equal(groupDayMissed(loading, '2026-12-16', today, null), false);
 });

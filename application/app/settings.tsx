@@ -27,7 +27,9 @@ async function removeAccount() {
 }
 
 export default function Settings() {
-  const { profile, today, myCheckIns, groups, blocked } = useReady();
+  const { user, profile, today, myCheckIns, groups, blocked } = useReady();
+  // When the account was made, in your time zone: the profile's date, else the sign-in's.
+  const joined = profile?.createdAt?.toDate() ?? (user?.metadata.creationTime ? new Date(user.metadata.creationTime) : null);
   const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
   const [busy, setBusy] = useState(false);
   const appPrefs = usePrefs();
@@ -156,6 +158,11 @@ export default function Settings() {
         <Divider />
         <Row title="Sign out" onPress={() => act(signOut)} />
       </Card>
+      {joined && !Number.isNaN(joined.getTime()) ? (
+        <T variant="caption" color="textSecondary" style={{ marginTop: space.sm, paddingHorizontal: space.lg }}>
+          {`Member since ${joined.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`}
+        </T>
+      ) : null}
 
       <SectionTitle>Help and policies</SectionTitle>
       <Card style={{ paddingVertical: space.sm }}>

@@ -144,8 +144,8 @@ async function clearMyMarks(db: Firestore, me: string, groupId: string): Promise
  * your reader marks), comments, chat messages, prayer requests and join requests, in every group,
  * including ones you left or were removed from; your reactions and place in each group you're in;
  * the dates you were in groups; the
- * nudges you sent and got; your friendships, settings, friend code, username and profile. The sign-in account itself,
- * and the photos kept on the phone, are deleted by the caller afterwards.
+ * nudges you sent and got; your friendships, settings, friend code, username and profile. The caller handles
+ * Apple revocation and sign-in account deletion after local cleanup and profile removal.
  *
  * Posts in groups you're no longer in are found with collection-group queries on your uid. Until
  * their indexes are deployed, it deletes what it finds in the groups you're in instead.
@@ -153,7 +153,7 @@ async function clearMyMarks(db: Firestore, me: string, groupId: string): Promise
  * Everything is read from the server: offline, the phone's copy can look empty, which would pass
  * for done. Without a connection it fails, and can be run again to pick up where it stopped.
  */
-export async function deleteMyData(db: Firestore, me: string): Promise<void> {
+export async function deleteMyData(db: Firestore, me: string, clearDevicePhotos?: () => void): Promise<void> {
   const places = await myPlaces(db, me);
   const groups = places.flatMap((p) => (p.group ? [p.group] : []));
   const inGroup = new Set(groups.map((g) => g.id));
@@ -191,6 +191,13 @@ export async function deleteMyData(db: Firestore, me: string): Promise<void> {
     if (typeof name !== 'string' || !name) continue;
     const claim = await getDocFromServer(doc(db, claims, name));
     if (claim.data()?.uid === me) last.delete(claim.ref);
+  }
+  // Keep the profile and name claims until local cleanup succeeds. Without the profile
+  // the app shows onboarding, so a failed phone deletion would have no Settings retry.
+  try {
+    clearDevicePhotos?.();
+  } catch {
+    throw new AppError('Some data has already been removed. Wellspring couldn’t finish removing photos on this iPhone. Try Delete account again in Settings.');
   }
   last.delete(profile);
   await last.commit();

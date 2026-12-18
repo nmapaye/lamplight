@@ -124,6 +124,42 @@ for Hosting 10 GB of files and 360 MB of downloads a day; the website is under 1
 A check-in costs a few writes per group it is shared with, plus one per photo in each place,
 and opening a group reads at most two weeks of its check-ins (12 people x 14 days).
 
+### Editing a quiet time
+
+The camera and day editor both read the current group copies from the server. Group switches
+start off for a new entry. Friends still see the personal copy. Saving checks for a changed
+audience before writing. After confirmation, removing a group clears its comments, photos,
+copy and reader mark before updating the remaining groups. These are separate operations.
+If a group removal fails, check the current copies before retrying. A prior removal can
+already have succeeded. Each group write reads the copy inside a transaction. An edit
+requires an existing copy, and a new share requires an absent copy. If either changes,
+refresh the switches and explicitly choose any missing groups before sharing again.
+If the personal save already succeeded, both editors retain the prepared photos for
+retry. The camera switches from adding photos to replacing the saved set. A switch-on
+expires once the group copy exists, so another editor's later removal stays in effect.
+
+Camera Add shows the retained and new photos together before Log. If another device
+saves the entry in the meantime, it must be reopened. The editor checks before removing
+group copies and in the personal write transaction. A save never prepends unseen photos.
+
+Removal reads the parent before each page of comments. The app writes each new comment
+and its parent count together, so a late comment causes a retry. The last page, photos,
+parent and reader mark are removed together.
+
+When the server denies access to one group, the editor marks it unavailable and leaves
+any copy there alone. The personal entry and other groups can still be saved. A connection
+failure while checking groups requires a retry. If access changes during save, reload the
+audience before writing. Keep choices across connection retries for the same account
+and day. On a sharing conflict, keep exclusions and discard pending additions.
+
+Account deletion clears phone photos before releasing the profile and name claims. If file
+removal fails, the person can still reach Settings and retry. Some records may already be
+gone. Check Apple revocation separately from deleting the sign-in account.
+
+The old editor selected every group on reopen and skipped rather than removed excluded copies.
+The regression tests in `application/test/emulator/sharing.test.ts` use a fresh reader after
+edits, check the retained group and private photo collections, and exercise a stale editor.
+
 ### Photos
 
 Firebase Storage needs the paid Blaze plan, so photos are small JPEGs in Firestore: up to three
@@ -131,7 +167,7 @@ per check-in, each at most 300,000 base64 characters. Each photo is a document o
 `photos/{0|1|2}` under the check-in and under each group copy, so lists, streaks, Activity and
 calendars read check-ins without photos. The app reads a photo only when it scrolls into view.
 
-Others see a photo for 7 days after it was posted. The rules enforce that: a photo's `postedAt`
+Others see a new photo document for 7 days after it was posted. The rules enforce that: a photo's `postedAt`
 must be the time of the write (`request.time`), and nobody can read it once
 `postedAt + 7 days` has passed. The app can't write `request.time + 7 days` exactly, so the
 rules compare against `postedAt` rather than storing an expiry. Editing a quiet time keeps the
@@ -149,7 +185,7 @@ is removed, but the rules still hide the photos on time. A photo stays on the se
 days until its poster opens the app again. Deleting your account deletes every photo with its
 check-in (see "Deleting an account" below).
 
-Your own photos are also saved in the app's documents folder on the phone you posted from
+The app also tries to save your photos in the app's documents folder on the phone you posted from
 (`photos/{uid}/{day}/`), so you keep seeing them after their 7 days. iPhone backups include
 that folder. It doesn't sync between devices, and deleting the app without a backup loses it.
 

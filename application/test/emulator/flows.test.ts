@@ -840,3 +840,24 @@ test('a group streak needs everyone, and survives a member leaving or deleting t
   await deleteMyData(dbFor(env, c.uid), c.uid);
   assert.deepEqual(await state(), { streak: 3, quietTimes: 7, completeDays: 3 });
 });
+
+test('a phone photo cleanup failure keeps the profile and username until deletion is retried', async () => {
+  const person = 'cleanupRetry';
+  const db = dbFor(env, person);
+  await createProfile(db, person, 'Retry', seeded(651));
+  await setUsername(db, person, 'cleanup.retry');
+  await checkIn(db, person, { day: today, passages: [], note: 'Test', photos: [{ base64: 'YQ==' }] }, []);
+  let attempts = 0;
+  await assert.rejects(deleteMyData(db, person, () => {
+    attempts += 1;
+    throw new Error('synthetic filesystem error');
+  }), /Try Delete account again/);
+  assert.equal(attempts, 1);
+  assert.equal((await getProfile(db, person))?.username, 'cleanup.retry');
+  assert.ok(await lookupUsername(db, 'cleanup.retry'));
+  assert.equal(await getMyCheckIn(db, person, today), null);
+  await deleteMyData(db, person, () => { attempts += 1; });
+  assert.equal(attempts, 2);
+  assert.equal(await lookupUsername(db, 'cleanup.retry'), null);
+  assert.deepEqual(await leftovers(person), []);
+});

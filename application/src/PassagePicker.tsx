@@ -1,7 +1,7 @@
 // The sheet for choosing what you read at check-in: a book tile, then chapters, then verses if you like.
 // Also the Passage card that opens it, used by Check in and Log quiet time.
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MyGroup } from './backend/groups.ts';
 import { LIMITS, type CheckIn } from './backend/types.ts';
@@ -19,7 +19,8 @@ import {
   type Passage,
 } from './domain/passages.ts';
 import { planStatus } from './domain/plans.ts';
-import { margin, palette, radius, space } from './theme.ts';
+import { timing, useReduceMotion } from './motion.ts';
+import { margin, motion, palette, radius, space } from './theme.ts';
 import { Button, Card, Icon, T, styles } from './ui.tsx';
 
 const GAP = space.sm;
@@ -264,15 +265,36 @@ export function suggestedReading(groups: readonly MyGroup[], myCheckIns: readonl
  * The Passage card: the passages so far, each removable, and a button that opens the picker.
  * The picker outlines the chapter after the last passage, or `suggested` when there is none.
  */
-export function PassageEditor({ passages, onChange, suggested }: {
+export function PassageEditor({ passages, onChange, suggested, attention = 0 }: {
   passages: readonly Passage[];
   onChange: (passages: Passage[]) => void;
   suggested: Passage | null;
+  /** Goes up each time Log is tapped without a passage, to point here. */
+  attention?: number;
 }) {
   const [picking, setPicking] = useState(false);
   const last = passages[passages.length - 1];
+  const reduce = useReduceMotion();
+  const [glow] = useState(() => new Animated.Value(0));
+  const asking = attention > 0 && passages.length === 0;
+  useEffect(() => {
+    if (!asking) {
+      glow.setValue(0);
+      return;
+    }
+    if (reduce) {
+      glow.setValue(1);
+      return;
+    }
+    glow.setValue(0);
+    timing(glow, 1, motion.fade).start();
+  }, [asking, attention, reduce, glow]);
   return (
     <Card>
+      <Animated.View
+        pointerEvents="none"
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.card, borderWidth: 1.5, borderColor: palette.accent, backgroundColor: palette.skyTint, opacity: glow }}
+      />
       <T variant="label">Passage</T>
       {passages.map((p, i) => (
         <View key={`${p.book}${p.from}${i}`} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.sm }]}>
@@ -287,15 +309,17 @@ export function PassageEditor({ passages, onChange, suggested }: {
           </Pressable>
         </View>
       ))}
-      {passages.length === 0 ? <T color="textSecondary" style={{ marginTop: space.sm }}>Your quiet time counts with or without one.</T> : null}
       {passages.length < LIMITS.passages ? (
         <Button
           label={passages.length ? 'Add another passage' : 'Add a passage'}
           icon="plus"
           kind="quiet"
           onPress={() => setPicking(true)}
-          style={{ marginTop: space.sm, alignSelf: 'flex-start', paddingHorizontal: 0 }}
+          style={{ marginTop: passages.length ? space.sm : space.xs, alignSelf: 'flex-start', paddingHorizontal: 0 }}
         />
+      ) : null}
+      {asking ? (
+        <T variant="caption" color="todayText" accessibilityLiveRegion="polite" accessibilityRole="alert">Add a passage to log your quiet time.</T>
       ) : null}
       <PassagePicker
         visible={picking}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { watchDays, type ReadersByDay } from './backend/days.ts';
-import { groupDayCompletion, type GroupDayCompletion } from './domain/completion.ts';
+import { groupDayCompletion, groupDayMissed, type GroupDayCompletion } from './domain/completion.ts';
 import { addDays, addMonths, monthGrid, monthOf, type DayKey, type MonthKey } from './domain/dates.ts';
 import { MonthCalendar } from './MonthCalendar.tsx';
 import { WeekCircles } from './progress.tsx';
@@ -9,8 +9,10 @@ import { useGroupToday, useReady } from './session.tsx';
 
 type Pick = (day: DayKey, progress: GroupDayCompletion) => void;
 
-export function GroupWeek({ groupId, days, byDay, total, today, onPick }: {
+export function GroupWeek({ groupId, firstDay, days, byDay, total, today, onPick }: {
   groupId: string;
+  /** The day the group was made, or null until the server has it. */
+  firstDay: DayKey | null;
   days: readonly DayKey[];
   byDay: Readonly<ReadersByDay>;
   total: number;
@@ -26,13 +28,16 @@ export function GroupWeek({ groupId, days, byDay, total, today, onPick }: {
       today={today}
       shareOf={(day) => values[day].share}
       mineOf={(day) => values[day].mine}
+      missedOf={(day) => groupDayMissed(values[day], day, today, firstDay)}
       onPick={onPick ? (day) => onPick(day, values[day]) : undefined}
     />
   );
 }
 
-export function GroupCalendar({ groupId, total, style, onPick }: {
+export function GroupCalendar({ groupId, firstDay, total, style, onPick }: {
   groupId: string;
+  /** The day the group was made, or null until the server has it. */
+  firstDay: DayKey | null;
   total: number;
   style?: StyleProp<ViewStyle>;
   onPick?: Pick;
@@ -62,6 +67,7 @@ export function GroupCalendar({ groupId, total, style, onPick }: {
       today={today}
       shareOf={(day) => progressOf(day).share}
       mineOf={(day) => progressOf(day).mine}
+      missedOf={(day) => shown?.month === month && groupDayMissed(progressOf(day), day, today, firstDay)}
       describe={(day) => { const progress = progressOf(day); return day > today ? 'upcoming' : `${progress.readers.length} of ${progress.total} done`; }}
       onPick={onPick ? (day) => onPick(day, progressOf(day)) : undefined}
       style={style}

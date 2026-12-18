@@ -3,18 +3,18 @@
 import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, View } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { act, confirm } from '../src/act.ts';
-import { getMyCheckIn, groupsWithCheckIn } from '../src/backend/checkins.ts';
+import { confirm } from '../src/act.ts';
 import { LIMITS, type CheckIn } from '../src/backend/types.ts';
 import { logDraft, takeMorePhotos, type LogDraft } from '../src/capture.ts';
 import type { Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { dataUri } from '../src/phonePhotos.ts';
+import { useCheckInSharing } from '../src/CheckInSharing.tsx';
 import { PhotoPrivacyNotice } from '../src/PhotoPrivacyNotice.tsx';
 import { logQuietTime, photosToEdit, photoTotal, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
 import { palette, radius, space } from '../src/theme.ts';
-import { Button, Field, Icon, IconButton, Screen, styles } from '../src/ui.tsx';
+import { Button, Field, Icon, IconButton, Screen, T, styles } from '../src/ui.tsx';
 
 const THUMB = 76;
 
@@ -60,13 +60,31 @@ function LogQt({ start }: { start: LogDraft }) {
   // After a Log that saved it but missed some groups: the next Log tries them again, and the
   // photos on screen are all of the quiet time's, so they replace what's saved.
   const [missed, setMissed] = useState<string[]>([]);
-  const [mode, setMode] = useState(start.mode);
-  // Adding to today's entry leaves room only for the photos it doesn't have yet.
-  const room = mode === 'add' && existing ? LIMITS.photos - photoTotal(existing) : LIMITS.photos;
-  const [photos, setPhotos] = useState<EditPhoto[]>(() => start.photos.slice(0, room).map((p) => ({ uri: dataUri(p) })));
+  const addingTo = start.mode === 'add' ? existing : null;
+  const room = LIMITS.photos;
+  const [photos, setPhotos] = useState<EditPhoto[]>(() => start.photos.map(p => ({ uri: dataUri(p) })));
+  const [loading, setLoading] = useState<'loading' | 'ready' | 'failed'>(addingTo ? 'loading' : 'ready');
+  const [attempt, setAttempt] = useState(0);
+  // Show the full set before Log. Never fetch and prepend unseen photos during the save.
+  useEffect(() => {
+    if (!addingTo) return;
+    let live = true;
+    photosToEdit(db, me, addingTo).then(kept => {
+      if (!live) return;
+      if (kept.length !== photoTotal(addingTo) || kept.length + start.photos.length > room) {
+        setLoading('failed');
+        return;
+      }
+      setPhotos([...kept, ...start.photos.map(p => ({ uri: dataUri(p) }))]);
+      setLoading('ready');
+    }, () => { if (live) setLoading('failed'); });
+    return () => { live = false; };
+  }, [addingTo, attempt, db, me, room, start.photos]);
   const [passages, setPassages] = useState<Passage[]>(existing?.passages ?? []);
   const [note, setNote] = useState(existing?.note ?? '');
   const [busy, setBusy] = useState(false);
+  // Log taps without a passage, to point at the Passage section.
+  const [attention, setAttention] = useState(0);
   const suggestion = suggestedReading(groups, myCheckIns, start.day)[0] ?? null;
 
   const addPhotos = async () => {
@@ -84,38 +102,37 @@ function LogQt({ start }: { start: LogDraft }) {
   const close = () =>
     missed.length ? router.back() : confirm('Discard this quiet time?', 'Nothing has been logged yet.', 'Discard', () => router.back());
 
-  const log = () =>
-    act(async () => {
-      const logged = await saving(async () => {
-        const groupIds = groups.map((g) => g.id);
-        // Read the entry fresh: it may have changed since the camera opened.
-        const latest = await getMyCheckIn(db, me, start.day);
-        const kept = mode === 'add' ? await photosToEdit(db, me, latest) : [];
-        const have = latest ? await groupsWithCheckIn(db, me, start.day, groupIds) : groupIds;
-        const shareWith = groupIds.filter((gid) => have.includes(gid) || missed.includes(gid));
-        return logQuietTime(
-          db,
-          me,
-          { day: start.day, passages, note: note.trim() || null, photos: [...kept, ...photos].slice(0, LIMITS.photos) },
-          shareWith,
-        );
-      });
-      if (logged.missed.length === 0) {
-        if (stillHere()) router.back();
-        return;
-      }
-      setMode('replace');
-      setPhotos(logged.photos);
-      setMissed(logged.missed);
-      tellMissed(logged.missed, groups);
-    }, setBusy);
+  const sharing = useCheckInSharing(start.day, busy);
+  const log = () => sharing.submit(async value => {
+    const logged = await saving(() => logQuietTime(
+      db,
+      me,
+      { day: start.day, passages, note: note.trim() || null, photos, addingTo: missed.length ? null : addingTo },
+      value,
+    ));
+    if (logged.missed.length === 0) {
+      if (stillHere()) router.back();
+      return logged.missed;
+    }
+    setPhotos(logged.photos);
+    setMissed(logged.missed);
+    tellMissed(logged, groups);
+    return logged.missed;
+  }, setBusy);
 
   return (
     <Screen padTop={false}>
       <Stack.Screen options={{ headerLeft: () => <IconButton icon="chevron.left" label="Back" onPress={close} /> }} />
-      <Thumbnails photos={photos} canAdd={photos.length < room} onAdd={addPhotos} onDelete={remove} />
+      {loading === 'ready' ? (
+        <Thumbnails photos={photos} canAdd={!busy && photos.length < room} onAdd={addPhotos} onDelete={remove} />
+      ) : loading === 'loading' ? <T>Loading saved photos…</T> : (
+        <>
+          <T>Couldn’t load all the saved photos. Try again or go back to review today’s entry.</T>
+          <Button label="Retry photos" kind="quiet" onPress={() => { setLoading('loading'); setAttempt(n => n + 1); }} />
+        </>
+      )}
       <PhotoPrivacyNotice />
-      <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion} />
+      <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion} attention={attention} />
       <Field
         label="What stood out to you?"
         value={note}
@@ -125,7 +142,15 @@ function LogQt({ start }: { start: LogDraft }) {
         maxLength={LIMITS.note}
         style={{ minHeight: 110, textAlignVertical: 'top' }}
       />
-      <Button label="Log" busy={busy} onPress={log} style={{ marginTop: space.xl }} />
+      {sharing.controls}
+      <Button
+        label="Log"
+        busy={busy}
+        disabled={loading !== 'ready' || !sharing.ready || passages.length === 0}
+        onDisabledPress={passages.length === 0 ? () => setAttention((n) => n + 1) : undefined}
+        onPress={log}
+        style={{ marginTop: space.xl }}
+      />
     </Screen>
   );
 }

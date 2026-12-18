@@ -119,9 +119,8 @@ export async function deleteAccount(): Promise<{ appleRevoked: boolean }> {
   setDeleting(true);
   let dataDeleted = false;
   try {
-    await deleteMyData(db, user.uid);
+    await deleteMyData(db, user.uid, () => removeAllFromPhone(user.uid));
     dataDeleted = true;
-    removeAllFromPhone(user.uid);
     const appleRevoked = testPerson || (await revokeAppleToken(user, authorizationCode));
     await deleteUser(user);
     return { appleRevoked };
