@@ -22,7 +22,8 @@ export function setInvitesReady(value: boolean): void {
  */
 export function routeIncomingLink(path: string): string | null {
   const invite = parseInvite(path);
-  if (ready || !invite?.kind) return path;
+  if (!invite?.kind) return path;
+  if (ready) return invitePath(invite);
   savePendingInvite(inviteLink(invite.kind, invite.code)).catch(() => undefined);
   return null;
 }
@@ -42,5 +43,9 @@ export async function takePendingInvite(): Promise<string | null> {
   await AsyncStorage.removeItem(KEY).catch(() => undefined);
   const invite = parseInvite(link);
   if (!invite?.kind) return null;
+  return invitePath(invite);
+}
+
+function invitePath(invite: { kind: 'group' | 'friend' | null; code: string }): string {
   return `/${invite.kind === 'group' ? 'join' : 'friend'}/${invite.code}`;
 }
