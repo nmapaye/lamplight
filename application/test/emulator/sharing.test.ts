@@ -106,3 +106,62 @@ test('an audience refresh keeps explicit additions and exclusions, and respects 
   assert.deepEqual(retry.selected, ['b', 'c']);
   assert.deepEqual(retry.previous, ['a', 'c']);
 });
+
+test('an edit in flight cannot restore a group copy removed by a second editor', async () => {
+  const editing = dbFor(env, 'author');
+  const removing = dbFor(env, 'author');
+  const reader = dbFor(env, 'reader');
+  const group = await createGroup(reader, { uid: 'reader', name: 'reader' }, { name: 'Concurrent', joinMode: 'open' });
+  await joinGroupByCode(editing, { uid: 'author', name: 'author' }, group.inviteCode);
+  const ids = [group.id];
+  const day = '2026-12-14';
+  const entry = { day, passages: [], note: 'Original', photos: [{ base64: 'YQ==' }] };
+  const initial = await loadSharing(editing, 'author', day, ids);
+  await saveWithSharing(editing, 'author', entry, { ...initial, selected: ids });
+  const earlier = await loadSharing(editing, 'author', day, ids);
+  const later = await loadSharing(removing, 'author', day, ids);
+  const id = 'author_' + day;
+  const exists = () => getGroupCheckIn(reader, group.id, id);
+  assert.deepEqual(earlier.previous, ids);
+  const stale = { ...entry, note: 'Stale edit', photos: [{ base64: 'Yg==' }, { base64: 'Yw==' }] };
+  // The first editor has checked the audience and saved its personal copy. Finish the
+  // second editor's confirmed removal before allowing the first group write to proceed.
+  const conflict = await saveWithSharing(editing, 'author', stale, earlier, async () => {
+    const result = await saveWithSharing(removing, 'author', entry, { ...later, selected: [] });
+    assert.deepEqual(result.missed, []);
+    assert.equal(await exists(), null);
+  }).catch((error: unknown) => error);
+  assert.equal(await exists(), null);
+  await env.withSecurityRulesDisabled(async ctx => {
+    const ref = doc(ctx.firestore(), 'groups', group.id, 'checkins', id);
+    assert.equal((await getDocsFromServer(collection(ref, 'photos'))).size, 0);
+    const mark = await getDocFromServer(doc(ctx.firestore(), 'groups', group.id, 'days', day));
+    assert.equal(mark.data()?.readers?.author, undefined);
+  });
+  assert.equal((conflict as { code?: string }).code, 'sharing-changed');
+  const fresh = await loadSharing(editing, 'author', day, ids);
+  assert.deepEqual(fresh.selected, []);
+  await saveWithSharing(editing, 'author', entry, fresh);
+  assert.equal(await exists(), null);
+  await saveWithSharing(editing, 'author', entry, { ...fresh, selected: ids });
+  assert.equal((await exists())?.note, 'Original');
+});
+
+test('a new share in flight cannot overwrite a copy another editor just created', async () => {
+  const first = dbFor(env, 'author');
+  const second = dbFor(env, 'author');
+  const group = await createGroup(first, { uid: 'author', name: 'author' }, { name: 'Simultaneous' });
+  const ids = [group.id];
+  const day = '2026-12-13';
+  const input = { day, passages: [], note: 'Earlier', photos: [{ base64: 'YQ==' }] };
+  const share = { ...await loadSharing(first, 'author', day, ids), selected: ids };
+  const other = { ...await loadSharing(second, 'author', day, ids), selected: ids };
+  await assert.rejects(saveWithSharing(first, 'author', input, share, async () => {
+    const latest = { ...input, note: 'Later', photos: [{ base64: 'Yg==' }] };
+    assert.deepEqual((await saveWithSharing(second, 'author', latest, other)).missed, []);
+  }), { code: 'sharing-changed' });
+  const fresh = dbFor(env, 'author');
+  const kept = (await getGroupCheckIn(fresh, group.id, 'author_' + day))!;
+  assert.equal(kept.note, 'Later');
+  assert.deepEqual(await getCheckInPhotos(fresh, kept), ['Yg==']);
+});

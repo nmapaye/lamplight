@@ -47,7 +47,14 @@ export function useCheckInSharing(day: DayKey, busy: boolean) {
           const missed = await save(selection);
           saved(selection, missed);
         } catch (error) {
-          if (error instanceof AppError && error.code === 'sharing-changed') retry(n => n + 1);
+          if (error instanceof AppError && error.code === 'sharing-changed') {
+            // An earlier switch-on must not republish a copy removed elsewhere.
+            // Keep exclusions, but require fresh consent to share a missing copy.
+            setChoices(last => last?.scope === scope
+              ? { scope, values: new Map([...last.values].filter(([, on]) => !on)) }
+              : last);
+            retry(n => n + 1);
+          }
           throw error;
         }
       }, setBusy);
@@ -61,6 +68,10 @@ export function useCheckInSharing(day: DayKey, busy: boolean) {
   }
   // A partial save keeps the switches as requested and retries only with this audience.
   function saved(value: Sharing, missed: readonly string[]) {
+    // Once shared, the server owns the switch state on a later roster refresh.
+    setChoices(last => last?.scope === scope
+      ? { scope, values: new Map([...last.values].filter(([id, on]) => !on || missed.includes(id))) }
+      : last);
     setResult(state => {
       if (state?.key !== key) return state;
       const previous = value.selected.filter(id => !missed.includes(id) || value.previous.includes(id));

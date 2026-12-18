@@ -123,12 +123,16 @@ start off for a new entry. Friends still see the personal copy. Saving checks fo
 audience before writing. After confirmation, removing a group clears its comments, photos,
 copy and reader mark before updating the remaining groups. These are separate operations.
 If a group removal fails, check the current copies before retrying. A prior removal can
-already have succeeded. Concurrent writes after the check are still possible.
+already have succeeded. Each group write reads the copy inside a transaction. An edit
+requires an existing copy, and a new share requires an absent copy. If either changes,
+refresh the switches and explicitly choose any missing groups before sharing again.
+The personal entry and earlier group writes may already have succeeded.
 
 When the server denies access to one group, the editor marks it unavailable and leaves
 any copy there alone. The personal entry and other groups can still be saved. A connection
 failure while checking groups requires a retry. If access changes during save, reload the
-audience before writing. Keep explicit switches on and off for the same account and day.
+audience before writing. Keep choices across connection retries for the same account
+and day. On a sharing conflict, keep exclusions and discard pending additions.
 
 Account deletion clears phone photos before releasing the profile and name claims. If file
 removal fails, the person can still reach Settings and retry. Some records may already be
