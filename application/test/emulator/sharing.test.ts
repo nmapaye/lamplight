@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { collection, doc, getDocsFromServer, getDocFromServer } from 'firebase/firestore';
 import { createGroup, joinGroupByCode } from '../../src/backend/groups.ts';
 import { createProfile } from '../../src/backend/profiles.ts';
-import { addComment, applySharingChoices, getCheckInPhotos, getGroupCheckIn, getMyCheckIn, loadSharing, saveWithSharing } from '../../src/backend/checkins.ts';
+import { addComment, applySharingChoices, getCheckInPhotos, getGroupCheckIn, getMyCheckIn, loadSharing, pendingSharingChoices, saveWithSharing } from '../../src/backend/checkins.ts';
 import { dbFor, startEnv } from './env.ts';
 
 let env: Awaited<ReturnType<typeof startEnv>>;
@@ -107,6 +107,16 @@ test('an audience refresh keeps explicit additions and exclusions, and respects 
   assert.deepEqual(retry.previous, ['a', 'c']);
 });
 
+test('a roster refresh cannot turn a removed group back on after a switch or a successful share', () => {
+  const open = { ids: ['a', 'b', 'c'], previous: ['a'], selected: ['a'], unavailable: [] };
+  const choices = new Map([['a', true], ['b', true], ['c', false]]);
+  const pending = pendingSharingChoices(open, choices);
+  assert.deepEqual([...pending], [['b', true], ['c', false]]);
+  const observed = pendingSharingChoices({ ...open, previous: ['b'] }, pending);
+  const refreshed = { ...open, previous: ['c'], selected: ['c'] };
+  assert.deepEqual(applySharingChoices(refreshed, observed).selected, []);
+});
+
 test('an edit in flight cannot restore a group copy removed by a second editor', async () => {
   const editing = dbFor(env, 'author');
   const removing = dbFor(env, 'author');
@@ -130,7 +140,7 @@ test('an edit in flight cannot restore a group copy removed by a second editor',
     const result = await saveWithSharing(removing, 'author', entry, { ...later, selected: [] });
     assert.deepEqual(result.missed, []);
     assert.equal(await exists(), null);
-  }).catch((error: unknown) => error);
+  });
   assert.equal(await exists(), null);
   await env.withSecurityRulesDisabled(async ctx => {
     const ref = doc(ctx.firestore(), 'groups', group.id, 'checkins', id);
@@ -138,7 +148,8 @@ test('an edit in flight cannot restore a group copy removed by a second editor',
     const mark = await getDocFromServer(doc(ctx.firestore(), 'groups', group.id, 'days', day));
     assert.equal(mark.data()?.readers?.author, undefined);
   });
-  assert.equal((conflict as { code?: string }).code, 'sharing-changed');
+  assert.equal(conflict.sharingChanged, true);
+  assert.deepEqual(conflict.missed, ids);
   const fresh = await loadSharing(editing, 'author', day, ids);
   assert.deepEqual(fresh.selected, []);
   await saveWithSharing(editing, 'author', entry, fresh);
@@ -156,10 +167,12 @@ test('a new share in flight cannot overwrite a copy another editor just created'
   const input = { day, passages: [], note: 'Earlier', photos: [{ base64: 'YQ==' }] };
   const share = { ...await loadSharing(first, 'author', day, ids), selected: ids };
   const other = { ...await loadSharing(second, 'author', day, ids), selected: ids };
-  await assert.rejects(saveWithSharing(first, 'author', input, share, async () => {
+  const conflict = await saveWithSharing(first, 'author', input, share, async () => {
     const latest = { ...input, note: 'Later', photos: [{ base64: 'Yg==' }] };
     assert.deepEqual((await saveWithSharing(second, 'author', latest, other)).missed, []);
-  }), { code: 'sharing-changed' });
+  });
+  assert.equal(conflict.sharingChanged, true);
+  assert.deepEqual(conflict.missed, ids);
   const fresh = dbFor(env, 'author');
   const kept = (await getGroupCheckIn(fresh, group.id, 'author_' + day))!;
   assert.equal(kept.note, 'Later');

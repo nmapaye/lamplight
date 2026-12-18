@@ -105,7 +105,7 @@ function LogQt({ start }: { start: LogDraft }) {
     setMode('replace');
     setPhotos(logged.photos);
     setMissed(logged.missed);
-    tellMissed(logged.missed, groups);
+    tellMissed(logged, groups);
     return logged.missed;
   }, setBusy);
 

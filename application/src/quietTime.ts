@@ -5,7 +5,7 @@ import { Alert } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import type { Firestore } from 'firebase/firestore';
 import { getCheckInPhotos, photosShared, saveWithSharing, undoCheckIn, type Sharing } from './backend/checkins.ts';
-import type { CheckIn, Group } from './backend/types.ts';
+import { AppError, type CheckIn, type Group } from './backend/types.ts';
 import type { DayKey } from './domain/dates.ts';
 import { namesSentence } from './domain/groups.ts';
 import type { Passage } from './domain/passages.ts';
@@ -46,6 +46,7 @@ export type Logged = {
   streak: Streak | null;
   /** The groups that didn't get it. */
   missed: string[];
+  sharingChanged?: boolean;
   /**
    * Its photos as data, for trying those groups again (the files on this phone have new names
    * now). Photos that stayed in their slot keep it; the rest go without, so trying again posts
@@ -68,19 +69,23 @@ export async function logQuietTime(
   const photos = await Promise.all(
     entry.photos.map(async (p) => ({ base64: await base64Of(p.uri), ...(p.slot === undefined ? {} : { slot: p.slot }) })),
   );
-  const { streak, missed } = await saveWithSharing(db, me, { ...entry, photos }, sharing, () =>
+  const result = await saveWithSharing(db, me, { ...entry, photos }, sharing, () =>
     // The quiet time is saved by now; a phone that can't store the files only misses your copy.
     keepOnPhone(me, entry.day, photos.map((p) => p.base64)).catch(() => undefined),
   );
   return {
-    streak,
-    missed,
+    ...result,
     photos: photos.map((p, i) => ({ uri: dataUri(p.base64), ...(p.slot === i ? { slot: i } : {}) })),
   };
 }
 
 /** After logging, names the groups that didn't get your quiet time, if any. */
-export function tellMissed(missed: readonly string[], groups: readonly Pick<Group, 'id' | 'name'>[]) {
+export function tellMissed({ missed, sharingChanged }: Logged, groups: readonly Pick<Group, 'id' | 'name'>[]) {
+  // Both editors have now kept the saved photos for retry. Refresh the switches
+  // through the same conflict handler as a change detected before saving.
+  if (sharingChanged) {
+    throw new AppError('Your quiet time was saved. Sharing changed. Check the group switches before trying again.', 'sharing-changed');
+  }
   if (missed.length === 0) return;
   const names = missed.map((gid) => groups.find((g) => g.id === gid)?.name ?? 'a group');
   Alert.alert(`Not shared with ${namesSentence(names, 3)}`, 'Your quiet time is saved. Try again to share it there.');

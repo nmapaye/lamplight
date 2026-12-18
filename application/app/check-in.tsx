@@ -105,7 +105,7 @@ export default function CheckInScreen() {
     // Saved, but not everywhere: the screen now shows what's saved, to try those groups again.
     setEdits({ passages, note });
     setPhotos(logged.photos);
-    tellMissed(logged.missed, groups);
+    tellMissed(logged, groups);
     return logged.missed;
   }, (b) => setBusy(b ? 'save' : null));
 

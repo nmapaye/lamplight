@@ -137,7 +137,7 @@ function markRead(batch: CopyWriter, db: Firestore, me: string, groupId: string,
   batch.set(dayRef(db, groupId, day), { readers: { [me]: true } }, { merge: true });
 }
 
-function unmarkRead(batch: WriteBatch, db: Firestore, me: string, groupId: string, day: DayKey) {
+function unmarkRead(batch: CopyWriter, db: Firestore, me: string, groupId: string, day: DayKey) {
   batch.set(dayRef(db, groupId, day), { readers: { [me]: deleteField() } }, { merge: true });
 }
 
@@ -190,7 +190,12 @@ function putPhotos(batch: CopyWriter, ref: DocumentReference, me: string, photos
  * What checking in did: your streak after it, or null if it couldn't be recounted, and the groups
  * whose copy couldn't be written.
  */
-export type CheckInResult = { streak: Streak | null; missed: string[] };
+export type CheckInResult = {
+  streak: Streak | null;
+  missed: string[];
+  /** The personal save succeeded, but the editor needs a fresh audience before retrying. */
+  sharingChanged?: boolean;
+};
 
 /**
  * Whether a group's copy has the photos your own copy (`mine`, as stored before this save) has in
@@ -275,17 +280,18 @@ export async function checkIn(
   await onSaved?.();
   // One write per group, so the rules' document reads per write stay few however many groups.
   const missed: string[] = [];
+  let sharingChanged = false;
   for (const gid of groupIds) {
     try {
       await putGroupCopy(db, me, input, gid, before, previous?.includes(gid));
     } catch (error) {
-      if (error instanceof AppError && error.code === 'sharing-changed') throw error;
+      if (error instanceof AppError && error.code === 'sharing-changed') sharingChanged = true;
       missed.push(gid);
     }
   }
   // The quiet time is saved by now. A streak that can't be recounted is fixed by the next one,
   // and mustn't hide which groups were missed.
-  return { streak: await refreshMyStreak(db, me, input.day).catch(() => null), missed };
+  return { streak: await refreshMyStreak(db, me, input.day).catch(() => null), missed, sharingChanged };
 }
 
 export type Sharing = {
@@ -314,6 +320,11 @@ export async function loadSharing(db: Firestore, me: string, day: DayKey, ids: r
     previous,
     selected: previous,
   };
+}
+
+/** Once a copy exists, a prior switch-on must not outlive its removal by another editor. */
+export function pendingSharingChoices(value: Sharing, choices: ReadonlyMap<string, boolean>) {
+  return new Map([...choices].filter(([id, on]) => !on || (value.ids.includes(id) && !value.previous.includes(id))));
 }
 
 /** Keep deliberate choices across retries, but never add an unchecked or unreadable group. */
@@ -368,21 +379,23 @@ export async function refreshMyStreak(db: Firestore, me: string, today: DayKey):
 /** Deletes a group copy with its photos and comments, and takes your reader mark off that day. */
 async function removeGroupCopy(db: Firestore, me: string, groupId: string, day: DayKey): Promise<void> {
   const ref = doc(db, 'groups', groupId, 'checkins', groupCheckInId(me, day));
-  const snap = await getDocFromServer(ref);
-  if (!snap.exists()) return;
-  const comments = await getDocsFromServer(collection(ref, 'comments'));
-  for (let i = 0; i < comments.docs.length; i += 400) {
-    const b = writeBatch(db);
-    for (const c of comments.docs.slice(i, i + 400)) b.delete(c.ref);
-    await b.commit();
-  }
-  const batch = writeBatch(db);
-  // An edit may have added slots while comments were being removed. Clear every
-  // allowed slot with the parent so no photo survives a successful removal.
-  for (let i = 0; i < LIMITS.photos; i += 1) batch.delete(photoRef(ref, i));
-  batch.delete(ref);
-  unmarkRead(batch, db, me, groupId, day);
-  await batch.commit();
+  // Adding or deleting a comment also updates its parent. Read that parent first
+  // so a concurrent comment makes Firestore retry with a fresh page of comments.
+  const page = 400;
+  let more: boolean;
+  do {
+    more = await runTransaction(db, async write => {
+      if (!(await write.get(ref)).exists()) return false;
+      const comments = await getDocsFromServer(query(collection(ref, 'comments'), limit(page + 1)));
+      for (const c of comments.docs.slice(0, page)) write.delete(c.ref);
+      if (comments.size > page) return true;
+      // Clear every allowed slot with the parent, even if the photo count changed.
+      for (let i = 0; i < LIMITS.photos; i += 1) write.delete(photoRef(ref, i));
+      write.delete(ref);
+      unmarkRead(write, db, me, groupId, day);
+      return false;
+    });
+  } while (more);
 }
 
 /** Takes back a check-in for a day, with its photos, everywhere it was shared. */

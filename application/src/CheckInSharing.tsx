@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 import { act, confirm } from './act.ts';
-import { applySharingChoices, loadSharing, type Sharing } from './backend/checkins.ts';
+import { applySharingChoices, loadSharing, pendingSharingChoices, type Sharing } from './backend/checkins.ts';
 import { AppError } from './backend/types.ts';
 import type { DayKey } from './domain/dates.ts';
 import { useReady } from './session.tsx';
@@ -22,22 +22,27 @@ export function useCheckInSharing(day: DayKey, busy: boolean) {
     const ids: string[] = JSON.parse(roster);
     loadSharing(db, me, day, ids).then(
       selection => {
-        if (live) setResult({ key, selection });
+        if (!live) return;
+        setChoices(last => last?.scope === scope
+          ? { scope, values: pendingSharingChoices(selection, last.values) }
+          : last);
+        setResult({ key, selection });
       },
       () => {
         if (live) setResult({ key, selection: null });
       },
     );
     return () => { live = false; };
-  }, [db, me, day, roster, key]);
+  }, [db, me, day, roster, key, scope]);
   const current = result?.key === key ? result : null;
   const loaded = current?.selection;
   const selection = loaded && choices?.scope === scope ? applySharingChoices(loaded, choices.values) : loaded;
   function toggle(id: string, on: boolean) {
-    setChoices(last => ({
-      scope,
-      values: new Map(last?.scope === scope ? last.values : []).set(id, on),
-    }));
+    if (!loaded) return;
+    setChoices(last => {
+      const values = new Map(last?.scope === scope ? last.values : []).set(id, on);
+      return { scope, values: pendingSharingChoices(loaded, values) };
+    });
   }
   function submit(save: (value: Sharing) => Promise<readonly string[]>, setBusy: (busy: boolean) => void) {
     if (!selection || busy) return;

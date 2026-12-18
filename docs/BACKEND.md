@@ -126,7 +126,13 @@ If a group removal fails, check the current copies before retrying. A prior remo
 already have succeeded. Each group write reads the copy inside a transaction. An edit
 requires an existing copy, and a new share requires an absent copy. If either changes,
 refresh the switches and explicitly choose any missing groups before sharing again.
-The personal entry and earlier group writes may already have succeeded.
+If the personal save already succeeded, both editors retain the prepared photos for
+retry. The camera switches from adding photos to replacing the saved set. A switch-on
+expires once the group copy exists, so another editor's later removal stays in effect.
+
+Removal reads the parent before each page of comments. The app writes each new comment
+and its parent count together, so a late comment causes a retry. The last page, photos,
+parent and reader mark are removed together.
 
 When the server denies access to one group, the editor marks it unavailable and leaves
 any copy there alone. The personal entry and other groups can still be saved. A connection
