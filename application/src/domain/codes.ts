@@ -30,7 +30,8 @@ export const LINK_SCHEME = 'lamplight';
 /**
  * A link that opens Wellspring on the join or add-friend screen. With a web host (the project's
  * Firebase Hosting site), the link is https, so it works as a universal link when the app is
- * installed and as a page with the code and the TestFlight link when it isn't.
+ * installed and as a page with the code and the TestFlight link when it isn't. The custom scheme is for internal routing and older links,
+ * not shared messages.
  */
 export function inviteLink(kind: InviteLink['kind'], code: string, host?: string | null): string {
   const path = `${kind === 'group' ? 'join' : 'friend'}/${code}`;
@@ -42,6 +43,7 @@ export function parseInvite(input: string): { kind: InviteLink['kind'] | null; c
   const trimmed = input.trim();
   const link =
     /^lamplight:\/\/(join|friend)\/([A-Za-z0-9-]+)\/?$/i.exec(trimmed) ??
+    /^\/?(join|friend)\/([A-Za-z0-9-]+)\/?(?:[?#].*)?$/i.exec(trimmed) ??
     /^https:\/\/[A-Za-z0-9.-]+\/(join|friend)\/([A-Za-z0-9-]+)\/?(?:[?#].*)?$/i.exec(trimmed);
   if (link) {
     const code = normalizeCode(link[2]);
