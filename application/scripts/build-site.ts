@@ -153,7 +153,7 @@ function invitePage(settings: SiteSettings): string {
   var kind = parts[0] === 'friend' ? 'friend' : 'join';
   var code = (parts[1] || '').toUpperCase().replace(/[\\s-]/g, '');
   var alphabet = ${JSON.stringify(CODE_ALPHABET)};
-  var valid = code.length === ${CODE_LENGTH} && code.split('').every(function (ch) { return alphabet.indexOf(ch) >= 0; });
+  var valid = parts.length === 2 && (parts[0] === 'join' || parts[0] === 'friend') && code.length === ${CODE_LENGTH} && code.split('').every(function (ch) { return alphabet.indexOf(ch) >= 0; });
   if (!valid) { document.getElementById('invite').hidden = true; document.getElementById('missing').hidden = false; return; }
   document.getElementById('title').textContent = kind === 'friend' ? 'You’re invited to be friends' : 'You’re invited to a group';
   document.getElementById('what').textContent = kind === 'friend' ? 'Friend code' : 'Group code';
@@ -199,7 +199,12 @@ export function buildSite(outDir: string, settings: SiteSettings): string[] {
   };
   for (const [name, html] of Object.entries(pages)) writeFileSync(join(outDir, name), html);
   copyFileSync(join(appDir, 'assets', 'site-icon.png'), join(outDir, 'icon.png'));
-  return [...Object.keys(pages), 'icon.png'];
+  // Use the same app identity as prebuild, without exposing any invite codes.
+  const { expo: { ios } } = JSON.parse(readFileSync(join(appDir, 'app.json'), 'utf8'));
+  const association = { applinks: { apps: [], details: [{ appID: `${ios.appleTeamId}.${ios.bundleIdentifier}`, paths: ['/join/*', '/friend/*'] }] } };
+  mkdirSync(join(outDir, '.well-known'));
+  writeFileSync(join(outDir, '.well-known', 'apple-app-site-association'), JSON.stringify(association, null, 2) + '\n');
+  return [...Object.keys(pages), 'icon.png', '.well-known/apple-app-site-association'];
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
