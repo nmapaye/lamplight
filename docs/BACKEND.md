@@ -69,9 +69,16 @@ Signing in to Firebase and accepting its terms are yours to do.
    npx firebase deploy --only hosting --project <your-project-id>
    ```
 
-   Deploying builds the site again first. It's at `https://<your-project-id>.web.app`. Put
-   `EXPO_PUBLIC_LINK_HOST=<your-project-id>.web.app` in `application/.env` so invite links use
-   it, and `EXPO_PUBLIC_APP_STORE_URL` once the app has its App Store link, then deploy again.
+   Deploying builds the site again first. It's at `https://<your-project-id>.web.app`, the
+   app's default invite host. Set `EXPO_PUBLIC_LINK_HOST` only if the site uses a different
+   bare hostname (no scheme or path). Set `EXPO_PUBLIC_TESTFLIGHT_URL` during beta, or
+   `EXPO_PUBLIC_APP_STORE_URL` when the app is available publicly, before deploying the site.
+
+   The site serves `/.well-known/apple-app-site-association` as JSON for the app's team
+   and bundle identifier. Verify the exact invite host returns it with HTTP 200, no redirect,
+   and the `/join/*` and `/friend/*` paths. The generated iOS associated domain uses
+   the same host. Deploy Hosting before signing and installing the new build; see
+   `docs/TESTFLIGHT.md` for the phone checks. No Firestore deployment is needed for an invite-only change.
 
 `application/.env` is ignored by git. The values in it identify the project; the data rules
 decide who can read and write.
