@@ -178,3 +178,36 @@ test('a new share in flight cannot overwrite a copy another editor just created'
   assert.equal(kept.note, 'Later');
   assert.deepEqual(await getCheckInPhotos(fresh, kept), ['Yg==']);
 });
+
+test('Camera Add refuses unseen photos from a second device before sharing or removing copies', async () => {
+  const camera = dbFor(env, 'author');
+  const other = dbFor(env, 'author');
+  const group = await createGroup(camera, { uid: 'author', name: 'author' }, { name: 'Camera' });
+  const day = '2026-12-12';
+  const note = { day, passages: [], note: 'Original', photos: [] };
+  const initial = await loadSharing(camera, 'author', day, [group.id]);
+  await saveWithSharing(camera, 'author', note, initial);
+  const addingTo = (await getMyCheckIn(camera, 'author', day))!;
+  const selected = { ...initial, selected: [group.id] };
+  const capture = { ...note, photos: [{ base64: 'YQ==' }], addingTo };
+  const remote = { ...note, photos: ['Yg==', 'Yw==', 'ZA=='].map(base64 => ({ base64 })) };
+  await saveWithSharing(other, 'author', remote, initial);
+  await assert.rejects(saveWithSharing(camera, 'author', capture, selected), { code: 'entry-changed' });
+  const fresh = dbFor(env, 'author');
+  assert.equal(await getGroupCheckIn(fresh, group.id, 'author_' + day), null);
+  const latest = (await getMyCheckIn(fresh, 'author', day))!;
+  assert.deepEqual(await getCheckInPhotos(fresh, latest), ['Yg==', 'Yw==', 'ZA==']);
+  // A matching count alone must not authorize a changed photo set.
+  await saveWithSharing(other, 'author', { ...note, photos: [{ base64: 'ZQ==' }, ...remote.photos.slice(1)] }, initial);
+  await assert.rejects(saveWithSharing(camera, 'author', { ...capture, addingTo: latest }, selected), { code: 'entry-changed' });
+  assert.equal(await getGroupCheckIn(fresh, group.id, 'author_' + day), null);
+  await saveWithSharing(other, 'author', note, initial);
+  const reopened = (await getMyCheckIn(fresh, 'author', day))!;
+  const result = await saveWithSharing(fresh, 'author', { ...capture, addingTo: reopened }, selected);
+  assert.deepEqual(result.missed, []);
+  const posted = (await getGroupCheckIn(fresh, group.id, 'author_' + day))!;
+  assert.deepEqual(await getCheckInPhotos(fresh, posted), ['YQ==']);
+  const shared = await loadSharing(fresh, 'author', day, [group.id]);
+  await assert.rejects(saveWithSharing(camera, 'author', capture, { ...shared, selected: [] }), { code: 'entry-changed' });
+  assert.ok(await getGroupCheckIn(fresh, group.id, 'author_' + day));
+});

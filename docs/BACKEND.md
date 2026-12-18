@@ -130,6 +130,10 @@ If the personal save already succeeded, both editors retain the prepared photos 
 retry. The camera switches from adding photos to replacing the saved set. A switch-on
 expires once the group copy exists, so another editor's later removal stays in effect.
 
+Camera Add shows the retained and new photos together before Log. If another device
+saves the entry in the meantime, it must be reopened. The editor checks before removing
+group copies and in the personal write transaction. A save never prepends unseen photos.
+
 Removal reads the parent before each page of comments. The app writes each new comment
 and its parent count together, so a late comment causes a retry. The last page, photos,
 parent and reader mark are removed together.

@@ -79,6 +79,8 @@ export type CheckIn = {
 export type PhotoInput = { base64: string; slot?: number };
 
 export type CheckInInput = {
+  /** Local guard for Camera Add. Never stored in Firestore. */
+  addingTo?: CheckIn | null;
   day: DayKey;
   passages: Passage[];
   note: string | null;

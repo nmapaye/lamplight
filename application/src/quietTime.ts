@@ -63,7 +63,7 @@ export type Logged = {
 export async function logQuietTime(
   db: Firestore,
   me: string,
-  entry: { day: DayKey; passages: Passage[]; note: string | null; photos: readonly EditPhoto[] },
+  entry: { day: DayKey; passages: Passage[]; note: string | null; photos: readonly EditPhoto[]; addingTo?: CheckIn | null },
   sharing: Sharing,
 ): Promise<Logged> {
   const photos = await Promise.all(

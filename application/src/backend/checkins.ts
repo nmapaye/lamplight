@@ -119,7 +119,7 @@ export function cleanCheckIn(input: CheckInInput): CheckInInput {
   const passages = input.passages.slice(0, LIMITS.passages);
   if (passages.length === 0 && !note && input.photos.length === 0) throw new AppError('Add a photo, a passage or a note to check in.');
   refuseBlockedLanguage(note);
-  return { day: input.day, passages, note, photos: input.photos };
+  return { day: input.day, passages, note, photos: input.photos, ...(input.addingTo ? { addingTo: input.addingTo } : {}) };
 }
 
 function dayRef(db: Firestore, groupId: string, day: DayKey) {
@@ -255,6 +255,17 @@ async function putGroupCopy(
   });
 }
 
+// Personal saves always refresh createdAt, even when the number of photos stays the same.
+function checkAddSource(expected: CheckIn, data: DocumentData | undefined) {
+  const current = data && toCheckIn(expected.id, data);
+  if (!current || current.uid !== expected.uid || current.day !== expected.day ||
+      !current.createdAt || !expected.createdAt?.isEqual(current.createdAt) ||
+      current.photoCount !== expected.photoCount ||
+      JSON.stringify(current.inlinePhotos) !== JSON.stringify(expected.inlinePhotos)) {
+    throw new AppError('Today’s entry changed. Go back and review it before adding photos.', 'entry-changed');
+  }
+}
+
 /**
  * Checks you in for a day (today, or yesterday if you forgot): your own record, then a copy and
  * a reader mark in each group, each with its photos. `onSaved` runs once your own record is
@@ -272,11 +283,25 @@ export async function checkIn(
   const input = cleanCheckIn(raw);
   const text = { passages: input.passages, note: input.note };
   const mine = doc(db, 'users', me, 'checkins', input.day);
-  const batch = writeBatch(db);
-  const before = (await getDoc(mine)).data();
-  const record = putPhotos(batch, mine, me, input.photos, before);
-  batch.set(mine, { uid: me, day: input.day, ...text, ...record, createdAt: serverTimestamp() });
-  await batch.commit();
+  function savePersonal(write: CopyWriter, before: DocumentData | undefined) {
+    const record = putPhotos(write, mine, me, input.photos, before);
+    write.set(mine, { uid: me, day: input.day, ...text, ...record, createdAt: serverTimestamp() });
+  }
+  let before: DocumentData | undefined;
+  const addingTo = input.addingTo;
+  if (addingTo) {
+    before = await runTransaction(db, async write => {
+      const data = (await write.get(mine)).data();
+      checkAddSource(addingTo, data);
+      savePersonal(write, data);
+      return data;
+    });
+  } else {
+    const batch = writeBatch(db);
+    before = (await getDoc(mine)).data();
+    savePersonal(batch, before);
+    await batch.commit();
+  }
   await onSaved?.();
   // One write per group, so the rules' document reads per write stay few however many groups.
   const missed: string[] = [];
@@ -345,6 +370,10 @@ export async function saveWithSharing(
   const { previous: current, unavailable } = await loadSharing(db, me, input.day, ids);
   if (unavailable.length || current.length !== previous.length || current.some(id => !previous.includes(id)) || selected.some(id => !ids.includes(id))) {
     throw new AppError('Sharing changed. Check the group switches again before saving.', 'sharing-changed');
+  }
+  // Catch an already stale draft before removing any copies. Check again at commit.
+  if (input.addingTo) {
+    checkAddSource(input.addingTo, (await getDocFromServer(doc(db, 'users', me, 'checkins', input.day))).data());
   }
   // Only remove a copy that was present when the author explicitly turned it off.
   // Do this before publishing edits, and surface failures instead of reporting success.
