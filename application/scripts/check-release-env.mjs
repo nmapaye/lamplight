@@ -7,6 +7,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+import { resolveLinkHost } from '../link-host.cjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -35,9 +36,9 @@ export function releaseSettings(dir = root, environment = process.env) {
       if (!(key in values)) values[key] = value ?? '';
     }
   }
-  for (const key of [...Object.keys(REQUIRED), 'EXPO_PUBLIC_FIREBASE_EMULATOR_HOST']) {
+  for (const key of [...Object.keys(REQUIRED), 'EXPO_PUBLIC_FIREBASE_EMULATOR_HOST', 'EXPO_PUBLIC_LINK_HOST']) {
     const value = environment[key];
-    if (value) values[key] = value;
+    if (value !== undefined) values[key] = value;
   }
   return values;
 }
@@ -57,6 +58,10 @@ export function releaseProblems(values) {
   // Firebase keeps ids starting with "demo-" for its emulators: there's no project behind one.
   if (values.EXPO_PUBLIC_FIREBASE_PROJECT_ID?.startsWith('demo-')) {
     problems.push('EXPO_PUBLIC_FIREBASE_PROJECT_ID is an emulator-only demo project. Use the real project’s settings.');
+  }
+  if (values.EXPO_PUBLIC_FIREBASE_PROJECT_ID && !values.EXPO_PUBLIC_FIREBASE_PROJECT_ID.startsWith('demo-') &&
+      !resolveLinkHost(values.EXPO_PUBLIC_LINK_HOST, values.EXPO_PUBLIC_FIREBASE_PROJECT_ID)) {
+    problems.push('EXPO_PUBLIC_LINK_HOST must be a bare HTTPS hostname, or leave it blank to use the Firebase Hosting project domain.');
   }
   return problems;
 }
