@@ -53,6 +53,10 @@ test('the site builds every page with the support address and policies', () => {
   assert.match(read('privacy.html'), /the requests you mark with “Praying”/);
   assert.match(read('privacy.html'), /Bible translation choice stay on your iPhone/);
   assert.match(read('privacy.html'), /a report identifying both accounts/);
+  assert.match(read('privacy.html'), /A report keeps both account identifiers/);
+  assert.match(read('privacy.html'), /can reveal your religious beliefs/);
+  assert.match(read('privacy.html'), /keeps IP logs for a few weeks/);
+  assert.match(read('privacy.html'), /up to 180 days to remove other sign-in data/);
   assert.doesNotMatch(read('privacy.html'), /your app settings stay on your iPhone/);
   assert.match(read('privacy.html'), /earlier test versions.*beyond 7 days/);
   assert.doesNotMatch(read('privacy.html'), /ends Wellspring’s access|stay on Wellspring’s servers for 7 days/);
@@ -76,4 +80,26 @@ test('site settings come from the environment, then .env, and need a support add
   assert.equal(readSettings({ EXPO_PUBLIC_SUPPORT_EMAIL: 'env@example.com' }, envFile).supportEmail, 'env@example.com');
   assert.throws(() => readSettings({}, join(dir, 'missing.env')), /EXPO_PUBLIC_SUPPORT_EMAIL/);
   assert.throws(() => readSettings({ EXPO_PUBLIC_SUPPORT_EMAIL: 'not an email' }, join(dir, 'missing.env')), /EXPO_PUBLIC_SUPPORT_EMAIL/);
+});
+
+test('the app declares account data, the social graph, reading activity and sign-in security data', () => {
+  const config = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  const privacy = config.expo.ios.privacyManifests;
+  assert.equal(privacy.NSPrivacyTracking, false);
+  assert.deepEqual(privacy.NSPrivacyTrackingDomains, []);
+  const fields = privacy.NSPrivacyCollectedDataTypes;
+  const names = [
+    'Name', 'UserID', 'PhotosorVideos', 'EmailsOrTextMessages', 'OtherUserContent',
+    'Contacts', 'ProductInteraction', 'SensitiveInfo', 'OtherDataTypes',
+  ];
+  assert.equal(fields.length, names.length);
+  for (const name of names) {
+    assert.ok(fields.some((row: { NSPrivacyCollectedDataType: string }) =>
+      row.NSPrivacyCollectedDataType === 'NSPrivacyCollectedDataType' + name), name);
+  }
+  for (const row of fields) {
+    assert.equal(row.NSPrivacyCollectedDataTypeLinked, true);
+    assert.equal(row.NSPrivacyCollectedDataTypeTracking, false);
+    assert.deepEqual(row.NSPrivacyCollectedDataTypePurposes, ['NSPrivacyCollectedDataTypePurposeAppFunctionality']);
+  }
 });

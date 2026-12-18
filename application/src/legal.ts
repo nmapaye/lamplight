@@ -105,6 +105,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
             'Your profile: the name and username you choose, a friend code, your reading streak and the chapters you’ve logged, and the picture and favorite verse you add.',
             'For each quiet time, Wellspring stores the day, passages, note and up to three photos.',
             'What you share with groups and friends: chat messages and photos, comments, reactions, prayer requests, the requests you mark with “Praying”, nudges, weekly goals, groups you create and join with the dates you joined and left, and friend requests.',
+            'Wellspring uses your friendships to show friends one another’s quiet times. The passages you log and the prayers you mark can reveal your religious beliefs.',
             'The people you block, and the reports you send, including the words of the post you reported.',
           ],
         ],
@@ -134,15 +135,16 @@ export function privacyPolicy(contact: string | null): LegalDoc {
       {
         heading: 'Services Wellspring uses',
         blocks: [
-          'Your data is stored with Google Firebase (Authentication and Cloud Firestore). Apple provides Sign in with Apple. Neither receives your data for advertising.',
+          'Apple provides Sign in with Apple. Wellspring uses Google Firebase Authentication for sign-in and Cloud Firestore for account and group data. These services do not receive your data for advertising.',
+          'Firebase Authentication uses your IP address and information about the software sending the request to help prevent abuse. It keeps IP logs for a few weeks. After you delete your account, Firebase can take up to 180 days to remove other sign-in data from its live systems and backups.',
         ],
       },
       {
         heading: 'Deleting your data',
         blocks: [
-          'Settings > Delete account removes your profile, quiet times and their photos (on the servers, and in the app on the iPhone you delete it from), comments, chat messages, prayer requests, reactions, nudges, friendships, blocked list, friend code, username and sign-in account. It also removes your group memberships and the dates you joined and left. A group you own passes to another member, or is deleted if you’re its only member.',
+          'Settings > Delete account removes your profile, quiet times and their photos (on the servers, and in the app on the iPhone you delete it from), comments, chat messages, prayer requests, reactions and prayer marks in your current groups, nudges, friendships, blocked list, friend code, username and sign-in account. It also removes your group memberships and the dates you joined and left. A group you own passes to another member, or is deleted if you’re its only member.',
           'Wellspring also tries to revoke its access through Sign in with Apple. If that step fails, your Wellspring account can still be deleted. Check Sign in with Apple under your name in iPhone Settings and remove Wellspring if it is still listed. Your Apple Account is unchanged.',
-          'Reactions and “praying” marks stay, without your name, on posts in groups you had already left. Reports stay so the Wellspring team can act on them.',
+          'Reactions and “praying” marks on posts in groups you already left can keep your account identifier after your profile is gone. Reports stay so the Wellspring team can act on them. A report keeps both account identifiers, the reason, the date, a reference to the reported item and any text included from it.',
         ],
       },
       {

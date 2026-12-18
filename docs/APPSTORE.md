@@ -3,10 +3,9 @@
 What's in the app for App Review, and what goes in App Store Connect. Nathan is the account
 holder and David is an App Manager. `docs/TESTFLIGHT.md` covers the build and upload.
 
-The listing below was entered in App Store Connect on December 14, 2026 and hasn't been submitted.
-Still missing there: the support and privacy links, the demo group's code, the contact details for
-App Review, and the build. The privacy answers are saved but not published, because they need the
-privacy link first.
+Check the existing listing before making changes. The text below is a guide to the
+review workflow. Verify the selected build, live policy, privacy answers and reviewer access
+against the exact candidate before submission.
 
 ## In the app already
 
@@ -20,7 +19,7 @@ privacy link first.
 | Account deletion in the app (5.1.1) | Settings > Delete account also attempts to revoke Apple access. Check revocation separately because Wellspring account deletion can succeed without it. |
 | Privacy policy in the app and on the web (5.1.1) | Settings > Help and policies > Privacy Policy, and `/privacy` on the website |
 | Sign in with Apple (4.8) | The only sign-in |
-| A privacy manifest and purpose strings (5.1.1) | `application/app.json`: name, user id, photos, messages and other posts, for app functionality only; camera and photo prompts say what they're for. The widget has its own manifest in `application/targets/widget/PrivacyInfo.xcprivacy` |
+| A privacy manifest and purpose strings (5.1.1) | `application/app.json`: see the App Privacy section below; camera and photo prompts say what they're for. The widget has its own manifest in `application/targets/widget/PrivacyInfo.xcprivacy` |
 | Export compliance | `ITSAppUsesNonExemptEncryption` is false |
 
 ## Before the first submission
@@ -69,10 +68,19 @@ privacy link first.
 
 **App Privacy**
 - Privacy Policy URL: `https://<host>/privacy`
-- Data collection, all linked to the person, none used for tracking, all for App
-  Functionality: Contact Info > Name; Identifiers > User ID; User Content > Photos or Videos,
-  Emails or Text Messages (group chat) and Other User Content (quiet times, comments, prayer
-  requests). This matches the privacy manifest in `application/app.json`.
+- Use [Apple’s definitions](https://developer.apple.com/app-store/app-privacy-details/)
+  and verify the final export against the App Privacy answers. The proposed entries below
+  use App Functionality, linked to the account and no tracking.
+- Name, User ID, Photos or Videos, Emails or Text Messages and Other User Content cover
+  the profile, photos, group chat, notes, prayers, comments and moderation reports.
+- Contacts covers the friendship graph. The app does not request the device address book.
+- Product Interaction covers recorded reading progress and prayer actions. Sensitive Info
+  covers the religious activity these structured records can reveal.
+- Other Data Types covers the IP and client information used for sign-in security.
+  [Firebase Authentication](https://firebase.google.com/support/privacy) retains IP logs
+  for weeks. Check the classification with the owner before publishing.
+- Confirm support and reporting coverage. A report can retain both account identifiers and
+  reported text after deletion. Keep the submitted answers, website and app policy aligned.
 
 **Version 1.0.0**
 - Support URL: `https://<host>/`
@@ -113,9 +121,8 @@ privacy link first.
   > In Log quiet time, select the demo group under Share with to post to it. Friends see
   > entries on your profile. Turning a group off and confirming removes its copy.
   >
-  > To see group features with other people's posts, join our demo group: People > + next to
-  > Your groups > Join a group, code XXXXXX. (Before you're in any group, Main also has an
-  > "Add or join a group" card.)
+  > Open People, tap + beside Your groups, then Join a group. Use the private group code
+  > supplied in App Review Information. If the group is already listed, open it directly.
   >
   > Group chat, prayer requests and settings are under ••• on a group's page.
   >
@@ -133,10 +140,13 @@ privacy link first.
   > photos to a quiet time, a chat message, your profile or a group. Reminders are local
   > notifications.
 
-- Verify full reviewer access in a clean session before submitting. A group code is only for
-  joining after sign-in. Avoid using a personal Apple Account as a shared demo login.
-- Before submitting, replace `XXXXXX` with the demo group's code. The group must have
-  posts from at least one other account, and its code must let anyone join.
+- Follow [App Review Guideline 2.1](https://developer.apple.com/app-store/review/guidelines/#app-completeness).
+  The group code only works after sign-in. Verify access from a clean session with a working
+  review account or an arrangement Apple has approved. Never share a personal Apple Account
+  or enable local test sign-in in a release build.
+- Supply the tested group code privately in App Review Information. Recheck immediate entry,
+  posts from a second account and the Report and Block menus on the selected build. Confirm
+  someone monitors reports within 24 hours before promising that turnaround.
 
 ## After release
 
