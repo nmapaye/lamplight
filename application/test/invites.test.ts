@@ -39,6 +39,8 @@ test('links open straight away when you are ready, and other links always do', a
   assert.equal(invites.routeIncomingLink('lamplight:///'), 'lamplight:///');
   assert.equal(invites.routeIncomingLink('ABC234'), 'ABC234');
   invites.setInvitesReady(true);
-  assert.equal(invites.routeIncomingLink('lamplight://join/ABC234'), 'lamplight://join/ABC234');
+  assert.equal(invites.routeIncomingLink('lamplight://join/ABC234'), '/join/ABC234');
+  assert.equal(invites.routeIncomingLink('https://example.web.app/friend/xyz789?from=share'), '/friend/XYZ789');
+  assert.equal(invites.routeIncomingLink('/join/abc234'), '/join/ABC234');
   assert.equal(await invites.takePendingInvite(), null);
 });
