@@ -1,4 +1,4 @@
-// Personal rings use the same local originals as the editor. The ring's Image uses cover
+// Personal rings use local originals when available. The ring's Image uses cover
 // to crop in memory. Never write another source file or thumbnail outside deletion cleanup.
 import { useEffect, useState } from 'react';
 import type { Firestore } from 'firebase/firestore';

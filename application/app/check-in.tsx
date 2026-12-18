@@ -48,7 +48,7 @@ export default function CheckInScreen() {
     let live = true;
     (async () => {
       const found = await getMyCheckIn(db, me, day);
-      // Photos come from this phone, or the server while they're shared.
+      // Load the exact shared photos before enabling edits.
       return { found, kept: await photosToEdit(db, me, found) };
     })().then(
       ({ found, kept }) => {

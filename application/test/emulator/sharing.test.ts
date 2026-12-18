@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { collection, doc, getDocsFromServer, getDocFromServer } from 'firebase/firestore';
 import { createGroup, joinGroupByCode } from '../../src/backend/groups.ts';
 import { createProfile } from '../../src/backend/profiles.ts';
-import { addComment, applySharingChoices, getCheckInPhotos, getGroupCheckIn, getMyCheckIn, loadSharing, pendingSharingChoices, saveWithSharing } from '../../src/backend/checkins.ts';
+import { addComment, applySharingChoices, getCheckInPhotos, getGroupCheckIn, getMyCheckIn, loadSharing, pendingSharingChoices, readPhotosForEdit, saveWithSharing } from '../../src/backend/checkins.ts';
 import { dbFor, startEnv } from './env.ts';
 
 let env: Awaited<ReturnType<typeof startEnv>>;
@@ -210,4 +210,56 @@ test('Camera Add refuses unseen photos from a second device before sharing or re
   const shared = await loadSharing(fresh, 'author', day, [group.id]);
   await assert.rejects(saveWithSharing(camera, 'author', capture, { ...shared, selected: [] }), { code: 'entry-changed' });
   assert.ok(await getGroupCheckIn(fresh, group.id, 'author_' + day));
+});
+
+test('replacing one photo on another device invalidates both an old preview and stale retained bytes', async () => {
+  const db = dbFor(env, 'author');
+  const other = dbFor(env, 'author');
+  const reader = dbFor(env, 'reader');
+  const group = await createGroup(reader, { uid: 'reader', name: 'reader' }, { name: 'Photo versions', joinMode: 'open' });
+  await joinGroupByCode(db, { uid: 'author', name: 'author' }, group.inviteCode);
+  const day = '2026-12-11';
+  const entry = { day, passages: [], note: 'Test', photos: [{ base64: 'YQ==' }] };
+  const initial = await loadSharing(db, 'author', day, [group.id]);
+  await saveWithSharing(db, 'author', entry, initial);
+  const first = (await getMyCheckIn(db, 'author', day))!;
+  assert.deepEqual(await readPhotosForEdit(db, 'author', first), ['YQ==']);
+  await saveWithSharing(other, 'author', { ...entry, photos: [{ base64: 'Yg==' }] }, initial);
+  await assert.rejects(readPhotosForEdit(db, 'author', first), { code: 'entry-changed' });
+  const share = { ...initial, selected: [group.id] };
+  const old = { ...entry, photos: [{ slot: 0, base64: 'YQ==' }] };
+  await assert.rejects(saveWithSharing(db, 'author', old, share), { code: 'entry-changed' });
+  assert.equal(await getGroupCheckIn(reader, group.id, 'author_' + day), null);
+  const fresh = (await getMyCheckIn(db, 'author', day))!;
+  const current = await readPhotosForEdit(db, 'author', fresh);
+  assert.deepEqual(current, ['Yg==']);
+  const result = await saveWithSharing(db, 'author', { ...entry, photos: [{ slot: 0, base64: current[0] }] }, share);
+  assert.deepEqual(result.missed, []);
+  const copy = (await getGroupCheckIn(reader, group.id, 'author_' + day))!;
+  assert.deepEqual(await getCheckInPhotos(reader, copy), current);
+});
+
+test('a replacement during group delivery stops old photos, retries and stale removals', async () => {
+  const db = dbFor(env, 'author');
+  const other = dbFor(env, 'author');
+  const group = await createGroup(db, { uid: 'author', name: 'author' }, { name: 'In flight' });
+  const day = '2026-12-10';
+  const entry = { day, passages: [], note: 'Test', photos: [{ base64: 'YQ==' }] };
+  const initial = await loadSharing(db, 'author', day, [group.id]);
+  const share = { ...initial, selected: [group.id] };
+  const updated = { ...entry, photos: [{ base64: 'Yg==' }] };
+  const result = await saveWithSharing(db, 'author', entry, share, async () => {
+    await saveWithSharing(other, 'author', updated, initial);
+  });
+  assert.deepEqual(result.missed, [group.id]);
+  assert.equal(result.sharingChanged, true);
+  const copy = () => getGroupCheckIn(db, group.id, 'author_' + day);
+  assert.equal(await copy(), null);
+  const retry = { ...entry, photos: [{ slot: 0, base64: 'YQ==' }] };
+  await assert.rejects(saveWithSharing(db, 'author', retry, share), { code: 'entry-changed' });
+  assert.equal(await copy(), null);
+  await saveWithSharing(other, 'author', updated, share);
+  const remove = { ...initial, previous: [group.id] };
+  await assert.rejects(saveWithSharing(db, 'author', retry, remove), { code: 'entry-changed' });
+  assert.deepEqual(await getCheckInPhotos(db, (await copy())!), ['Yg==']);
 });

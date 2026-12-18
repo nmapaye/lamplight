@@ -35,6 +35,7 @@ import {
   type Firestore,
   type DocumentData,
   type QueryDocumentSnapshot,
+  type Transaction,
   type Unsubscribe,
   type WriteBatch,
 } from 'firebase/firestore';
@@ -206,6 +207,23 @@ function photosMatch(copy: DocumentData | undefined, mine: DocumentData | undefi
   return theirs instanceof Timestamp && yours instanceof Timestamp && theirs.toMillis() >= yours.toMillis();
 }
 
+// Check the actual bytes, since an unchanged count or slot can refer to a different image.
+// Before a save, slots reference the old ordering. After it, check the new ordering.
+async function verifyPhotoSlots(
+  tx: Transaction, ref: DocumentReference, data: DocumentData | undefined,
+  photos: readonly PhotoInput[], phase: 'editing' | 'sharing',
+) {
+  const changed = () => new AppError('A photo changed. Reopen this entry before saving.',
+    phase === 'sharing' ? 'sharing-changed' : 'entry-changed');
+  if (phase === 'sharing' && (!data || data.photoCount !== photos.length)) throw changed();
+  await Promise.all(photos.map(async (photo, index) => {
+    const slot = phase === 'sharing' ? index : photo.slot;
+    if (slot === undefined) return;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= storedPhotos(data) ||
+        (await tx.get(photoRef(ref, slot))).data()?.data !== photo.base64) throw changed();
+  }));
+}
+
 /**
  * Writes your check-in's copy in a group, with its photos; a new copy marks you read that day.
  * `mine` is your own copy as stored before this save, which the photos' slots refer to.
@@ -226,6 +244,11 @@ async function putGroupCopy(
     const existing = await write.get(ref);
     if (previouslyShared !== undefined && existing.exists() !== previouslyShared) {
       throw new AppError('Sharing changed. Check the group switches again before saving.', 'sharing-changed');
+    }
+    // A second edit may land after the personal save but before this group's turn.
+    if (input.photos.length) {
+      const personal = doc(db, 'users', me, 'checkins', input.day);
+      await verifyPhotoSlots(write, personal, (await write.get(personal)).data(), input.photos, 'sharing');
     }
     const stored = existing.data();
     const photos = photosMatch(stored, mine) ? input.photos : input.photos.map((p) => ({ base64: p.base64 }));
@@ -256,14 +279,32 @@ async function putGroupCopy(
 }
 
 // Personal saves always refresh createdAt, even when the number of photos stays the same.
-function checkAddSource(expected: CheckIn, data: DocumentData | undefined) {
+function checkEditSource(expected: CheckIn, data: DocumentData | undefined) {
   const current = data && toCheckIn(expected.id, data);
   if (!current || current.uid !== expected.uid || current.day !== expected.day ||
       !current.createdAt || !expected.createdAt?.isEqual(current.createdAt) ||
       current.photoCount !== expected.photoCount ||
       JSON.stringify(current.inlinePhotos) !== JSON.stringify(expected.inlinePhotos)) {
-    throw new AppError('Today’s entry changed. Go back and review it before adding photos.', 'entry-changed');
+    throw new AppError('This entry changed. Reopen it to check the photos before saving.', 'entry-changed');
   }
+}
+
+/** Load one consistent version of the personal entry and its photos for the editor. */
+export async function readPhotosForEdit(db: Firestore, me: string, entry: CheckIn): Promise<string[]> {
+  if (entry.uid !== me || entry.groupId || !isCount(entry.photoCount) || entry.photoCount > LIMITS.photos) {
+    throw new AppError('Couldn’t verify these photos. Reopen the entry.', 'entry-changed');
+  }
+  const ref = doc(db, 'users', me, 'checkins', entry.day);
+  return runTransaction(db, async read => {
+    checkEditSource(entry, (await read.get(ref)).data());
+    return Promise.all(Array.from({ length: entry.photoCount }, async (_, slot) => {
+      const value = (await read.get(photoRef(ref, slot))).data()?.data;
+      if (typeof value !== 'string' || !value) {
+        throw new AppError('Couldn’t load all photos. Reopen the entry.', 'entry-changed');
+      }
+      return value;
+    }));
+  });
 }
 
 /**
@@ -289,10 +330,11 @@ export async function checkIn(
   }
   let before: DocumentData | undefined;
   const addingTo = input.addingTo;
-  if (addingTo) {
+  if (addingTo || input.photos.some(p => p.slot !== undefined)) {
     before = await runTransaction(db, async write => {
       const data = (await write.get(mine)).data();
-      checkAddSource(addingTo, data);
+      if (addingTo) checkEditSource(addingTo, data);
+      await verifyPhotoSlots(write, mine, data, input.photos, 'editing');
       savePersonal(write, data);
       return data;
     });
@@ -372,8 +414,14 @@ export async function saveWithSharing(
     throw new AppError('Sharing changed. Check the group switches again before saving.', 'sharing-changed');
   }
   // Catch an already stale draft before removing any copies. Check again at commit.
-  if (input.addingTo) {
-    checkAddSource(input.addingTo, (await getDocFromServer(doc(db, 'users', me, 'checkins', input.day))).data());
+  if (current.some(id => !selected.includes(id)) &&
+      (input.addingTo || input.photos.some(p => p.slot !== undefined))) {
+    const ref = doc(db, 'users', me, 'checkins', input.day);
+    await runTransaction(db, async read => {
+      const data = (await read.get(ref)).data();
+      if (input.addingTo) checkEditSource(input.addingTo, data);
+      await verifyPhotoSlots(read, ref, data, input.photos, 'editing');
+    });
   }
   // Only remove a copy that was present when the author explicitly turned it off.
   // Do this before publishing edits, and surface failures instead of reporting success.

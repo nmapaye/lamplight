@@ -4,14 +4,14 @@ import { useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import type { Firestore } from 'firebase/firestore';
-import { getCheckInPhotos, photosShared, saveWithSharing, undoCheckIn, type Sharing } from './backend/checkins.ts';
+import { readPhotosForEdit, photosShared, saveWithSharing, undoCheckIn, type Sharing } from './backend/checkins.ts';
 import { AppError, type CheckIn, type Group } from './backend/types.ts';
 import type { DayKey } from './domain/dates.ts';
 import { namesSentence } from './domain/groups.ts';
 import type { Passage } from './domain/passages.ts';
 import type { Streak } from './domain/streaks.ts';
 import { noteLogged } from './motion.ts';
-import { base64Of, dataUri, keepOnPhone, phonePhotos, removeFromPhone } from './phonePhotos.ts';
+import { base64Of, dataUri, keepOnPhone, removeFromPhone } from './phonePhotos.ts';
 
 /** Shown where photos are added. */
 export const PHOTO_NOTICE =
@@ -25,19 +25,14 @@ export function photoTotal(c: CheckIn | null): number {
   return c ? c.photoCount || c.inlinePhotos.length : 0;
 }
 
-/**
- * Your quiet time's photos, to edit: from this phone, else from the server while others can
- * still see them, else those stored inside a check-in from an older build.
- */
+// A local original can belong to an earlier edit on this phone. Only offer
+// server-verified photos for sharing, even if the number of images matches.
 export async function photosToEdit(db: Firestore, me: string, c: CheckIn | null): Promise<EditPhoto[]> {
   if (!c) return [];
-  const onPhone = c.photoCount > 0 ? phonePhotos(me, c.day) : [];
-  if (onPhone.length > 0 && (onPhone.length === c.photoCount || !photosShared(c))) {
-    return onPhone.slice(0, c.photoCount).map((uri, slot) => ({ uri, slot }));
-  }
-  if (photosShared(c)) {
-    const found = await getCheckInPhotos(db, c);
-    return found.flatMap((base64, slot) => (base64 ? [{ uri: dataUri(base64), slot }] : []));
+  if (c.photoCount > 0) {
+    if (!photosShared(c)) throw new AppError('These photos are no longer available to edit.');
+    const found = await readPhotosForEdit(db, me, c);
+    return found.map((base64, slot) => ({ uri: dataUri(base64), slot }));
   }
   return c.inlinePhotos.map((base64) => ({ uri: dataUri(base64) }));
 }
@@ -48,11 +43,7 @@ export type Logged = {
   /** The groups that didn't get it. */
   missed: string[];
   sharingChanged?: boolean;
-  /**
-   * Its photos as data, for trying those groups again (the files on this phone have new names
-   * now). Photos that stayed in their slot keep it; the rest go without, so trying again posts
-   * them to the groups that missed them.
-   */
+  /** Retry against the saved personal slots, including new and reordered images. */
   photos: EditPhoto[];
 };
 
@@ -77,7 +68,7 @@ export async function logQuietTime(
   noteLogged();
   return {
     ...result,
-    photos: photos.map((p, i) => ({ uri: dataUri(p.base64), ...(p.slot === i ? { slot: i } : {}) })),
+    photos: photos.map((p, i) => ({ uri: dataUri(p.base64), slot: i })),
   };
 }
 
