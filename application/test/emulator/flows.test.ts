@@ -444,10 +444,24 @@ test('logging a quiet time adds photos to a day, up to three, and the group copy
   await checkIn(db, owner, { day, passages: [], note: 'new photo', photos: [{ base64: 'Yw==' }] }, shared);
   assert.deepEqual(await getCheckInPhotos(db, (await getGroupCheckIn(db, group.id, `${owner}_${day}`))!), ['Yw==']);
   assert.deepEqual((await storedPhotos(owner)).map((p) => p.data), ['Yw==', 'Yw==']);
+
+  // Fill every slot, then confirm a rejected fourth photo leaves both copies intact.
+  const full = ['Yw==', 'YQ==', 'Yg=='];
+  await checkIn(db, owner, { day, passages: [], note: null, photos: full.map((base64) => ({ base64 })) }, shared);
+  const checkBothCopies = async () => {
+    const personal = (await getMyCheckIn(db, owner, day))!;
+    const sharedCopy = (await getGroupCheckIn(db, group.id, `${owner}_${day}`))!;
+    for (const entry of [personal, sharedCopy]) {
+      assert.deepEqual(entry.inlinePhotos, []);
+      assert.deepEqual(await getCheckInPhotos(db, entry), full);
+    }
+  };
+  await checkBothCopies();
   await assert.rejects(
-    checkIn(db, owner, { day, passages: [], note: null, photos: ['a', 'b', 'c', 'd'].map((base64) => ({ base64 })) }, shared),
+    checkIn(db, owner, { day, passages: [], note: null, photos: [...full, 'ZA=='].map((base64) => ({ base64 })) }, shared),
     /up to 3 photos/,
   );
+  await checkBothCopies();
   await undoCheckIn(db, owner, day, [group.id]);
   assert.deepEqual(await groupsWithCheckIn(db, owner, day, [group.id]), []);
   assert.deepEqual(await storedPhotos(owner), [], 'undo deletes them everywhere');
@@ -465,6 +479,10 @@ test('logging a quiet time adds photos to a day, up to three, and the group copy
   await checkIn(db, owner, { day: old, passages: [], note: 'edited', photos: [{ base64: 'Yw==' }] }, []);
   const edited = (await getMyCheckIn(db, owner, old))!;
   assert.deepEqual([edited.inlinePhotos, edited.photoCount], [[], 1]);
+  await checkIn(db, owner, { day: old, passages: [], note: 'cleared', photos: [] }, []);
+  const cleared = (await getMyCheckIn(db, owner, old))!;
+  assert.deepEqual([cleared.inlinePhotos, cleared.photoCount], [[], 0]);
+  assert.deepEqual(await storedPhotos(owner), []);
 });
 
 test('after 7 days photos are hidden from friends and groups, then the poster’s app deletes them', async () => {

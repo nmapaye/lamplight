@@ -86,7 +86,10 @@ test('the web fallback keeps the exact invite and rejects malformed paths', () =
   buildSite(out, { ...settings, testflightUrl: 'https://testflight.apple.com/join/Example' });
   const page = readFileSync(join(out, 'join.html'), 'utf8');
   assert.match(page, /Get Wellspring on TestFlight/);
-  const script = page.match(/<script>([\s\S]*?)<\/script>/)![1];
+  // Only execute the single inline script emitted by our own page template.
+  const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
+  assert.equal(scripts.length, 1);
+  const script = scripts[0][1];
   const run = (pathname: string) => {
     const elements = Object.fromEntries(['invite', 'missing', 'title', 'what', 'code', 'open'].map((id) => [id, { hidden: id === 'missing', textContent: '', href: '' }]));
     runInNewContext(script, { location: { pathname }, document: { getElementById: (id: string) => elements[id] } });

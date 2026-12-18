@@ -25,6 +25,10 @@ for (const edition of Object.keys(SCRIPTURE_EDITIONS)) {
   });
 }
 
+test('the offline picker offers only the four public-domain editions', () => {
+  assert.deepEqual(Object.keys(SCRIPTURE_EDITIONS).sort(), ['asv', 'lsg', 'rv1909', 'webp']);
+});
+
 test('the verse counts match the bundled World English Bible', () => {
   const text = JSON.parse(readFileSync(new URL('../assets/scripture/webp.json', import.meta.url), 'utf8'));
   assert.equal(VERSE_COUNTS.length, BOOKS.length);
