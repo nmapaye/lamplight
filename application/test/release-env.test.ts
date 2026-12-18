@@ -17,6 +17,8 @@ const complete = {
 
 test('a release build needs the Firebase settings and a support address', () => {
   assert.deepEqual(releaseProblems(complete), []);
+  assert.deepEqual(releaseProblems({ ...complete, EXPO_PUBLIC_LINK_HOST: 'invite.example.com' }), []);
+  assert.match(releaseProblems({ ...complete, EXPO_PUBLIC_LINK_HOST: 'https://invite.example.com/join' }).join(' '), /EXPO_PUBLIC_LINK_HOST/);
   const { EXPO_PUBLIC_SUPPORT_EMAIL: _, ...noSupport } = complete;
   assert.match(releaseProblems(noSupport).join(' '), /EXPO_PUBLIC_SUPPORT_EMAIL is missing/);
   assert.match(releaseProblems({ ...complete, EXPO_PUBLIC_SUPPORT_EMAIL: 'nobody' }).join(' '), /doesn’t look like an email/);
